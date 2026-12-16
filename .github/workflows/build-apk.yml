@@ -39,6 +39,20 @@ jobs:
             cp -r "$(dirname "$FOUND")"/. "$T"/
           fi
           echo "== plantillas en $T"; ls -la "$T"
+          # Averiguar donde busca REALMENTE Godot sus plantillas y copiarlas ahi tambien
+          printf 'extends SceneTree\nfunc _init():\n\tprint("DATADIR=", OS.get_data_dir())\n\tquit()\n' > /tmp/dd.gd
+          godot --headless --script /tmp/dd.gd 2>&1 | tee /tmp/dd.log || true
+          D=$(grep -o 'DATADIR=.*' /tmp/dd.log | head -1 | cut -d= -f2-)
+          echo "Godot usa como carpeta de datos: [$D]"
+          GBIN=$(dirname "$(readlink -f "$(which godot)")")
+          for DEST in "$D/godot/export_templates/${GODOT_VERSION}.stable" "$GBIN/editor_data/export_templates/${GODOT_VERSION}.stable"; do
+            case "$DEST" in /godot/*) continue;; esac
+            if [ "$DEST" != "$T" ] && [ ! -f "$DEST/android_debug.apk" ]; then
+              mkdir -p "$DEST" && cp -r "$T"/. "$DEST"/ && echo "plantillas copiadas a $DEST"
+            fi
+          done
+          ls -la "$GBIN" | head -20
+          godot --version
           ls /root/debug.keystore
           {
             echo 'keystore/debug="/root/debug.keystore"'
