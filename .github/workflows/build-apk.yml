@@ -1,0 +1,92 @@
+name: Compilar APK de Android
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:        # permite pulsar "Run workflow" a mano
+
+permissions:
+  contents: write           # necesario para publicar el APK en "Releases"
+
+env:
+  GODOT_VERSION: "4.3"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar Android SDK necesario
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK en $ANDROID_SDK_ROOT"
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platform-tools" "build-tools;34.0.0" "platforms;android-34" \
+                  "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Descargar Godot y plantillas de exportacion
+        run: |
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fL "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+          curl -fL "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          unzip -q templates.tpz -d tpl
+          mv tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+      - name: Crear clave de depuracion y configurar Godot
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+            -keystore "$HOME/debug.keystore" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          # Dejar que Godot cree sus propios ajustes y luego anadir las rutas de Android
+          godot --headless --editor --quit --path . || true
+          CFG="$HOME/.config/godot/editor_settings-${GODOT_VERSION}.tres"
+          ls -la "$HOME/.config/godot/" || true
+          {
+            echo "export/android/android_sdk_path = \"$ANDROID_SDK_ROOT\""
+            echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+            echo "export/android/debug_keystore = \"$HOME/debug.keystore\""
+            echo "export/android/debug_keystore_user = \"androiddebugkey\""
+            echo "export/android/debug_keystore_pass = \"android\""
+          } >> "$CFG"
+          cat "$CFG"
+
+      - name: Comprobar archivos del proyecto
+        run: |
+          pwd
+          ls -la
+          test -f project.godot || (echo "FALTA project.godot en la raiz del repositorio" && exit 1)
+          test -f export_presets.cfg || (echo "FALTA export_presets.cfg en la raiz del repositorio" && exit 1)
+
+      - name: Importar proyecto
+        run: godot --headless --path . --import || true
+
+      - name: Exportar APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/sinnoh-coop-debug.apk
+          ls -lh build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sinnoh-coop-apk
+          path: build/sinnoh-coop-debug.apk
+
+      - name: Publicar en Releases (enlace de descarga directo)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: APK build ${{ github.run_number }}
+          files: build/sinnoh-coop-debug.apk
