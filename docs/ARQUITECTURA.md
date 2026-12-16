@@ -1,0 +1,166 @@
+# Sinnoh Coop — Arquitectura técnica (Fase 1)
+
+Estado del documento: v0.1 · 2026-12-11
+Alcance: decisiones técnicas, riesgos y plan por hitos. El código que lo acompaña cubre **solo** los pasos 1–3 del plan (mapa de prueba, conexión de dos dispositivos, personajes visibles y sincronizados).
+
+---
+
+## 1. Decisión
+
+| Decisión | Elección |
+|---|---|
+| Motor | **Godot 4.3+** (GDScript), renderizador `gl_compatibility` |
+| Plataforma | Android (APK), orientación horizontal, controles táctiles |
+| Red | ENet (UDP) con la API de multijugador de alto nivel de Godot |
+| Modelo | Cliente-servidor **autoritativo**: el servidor simula, valida y guarda |
+| Servidor (prototipo) | El móvil anfitrión actúa de servidor (*listen server*), por Wi-Fi |
+| Servidor (objetivo) | Servidor dedicado *headless* (misma base de código) en un VPS, con códigos de sala |
+| Datos de juego | JSON propios (Pokémon, movimientos, habilidades, objetos), generados a partir de fuentes abiertas |
+| Combate | Motor propio, determinista y ejecutado en el servidor |
+
+---
+
+## 2. Comparativa de motores
+
+Criterios en el orden de prioridad que pediste.
+
+| Criterio | Godot 4 | Unity | Pokémon Essentials / RPG Maker XP | Unreal |
+|---|---|---|---|---|
+| 1. Cooperativo real | Alto-nivel RPC/ENet integrado, servidor headless exportable | Muy bueno (Netcode for GameObjects, Mirror, Fish-Net), pero hay que elegir y aprender un paquete | **No hay red integrada.** Existen mods de la comunidad, ninguno con servidor autoritativo | Excelente, pero desproporcionado para un RPG 2D |
+| 2. Misma partida sincronizada | Sí, con servidor autoritativo propio | Sí | Muy difícil: el motor asume un único jugador y estado local | Sí |
+| 3. Desarrollo y mantenimiento | GDScript ligero, editor pequeño, iteración rápida | C# sólido, editor pesado | Muy fácil para mapas y eventos, pero Ruby 1.8 y herramientas antiguas | Pesado |
+| 4. Rendimiento en Android | Bueno en 2D, APK pequeño | Bueno, APK mayor | Depende de ports no oficiales (mkxp-z); estabilidad variable | Excesivo |
+| 5. Combate Pokémon | Sin base, se escribe a medida | Sin base, se escribe a medida | **Es su gran ventaja:** Essentials trae un motor de combate y datos, pero de generaciones antiguas y difícil de extender a combates dobles cooperativos en red | Sin base |
+| 6. Distribución a 2 jugadores | APK gratuito, sin cuotas | APK; licencia y condiciones a vigilar | Port Android no oficial | APK grande |
+
+**Conclusión.**
+
+- **Pokémon Essentials / RPG Maker XP: descartado como base.** Su ventaja (combate y editor de mapas) no compensa que el multijugador autoritativo sea inviable. Lo que sí podemos aprovechar es su *formato de datos* como referencia, no su motor.
+- **Unity: alternativa válida**, pero para un juego 2D por casillas añade peso (APK, editor, build) sin dar nada que Godot no resuelva. Solo la elegiría si el equipo ya dominara C#.
+- **Godot 4: elegido.** Es el único que combina red integrada, exportación a Android sencilla, servidor *headless* con el mismo código y coste cero.
+
+Lo que Godot **no** da y habrá que construir: el motor de combate, la importación de mapas (se usará Tiled → TileMap), la base de datos de Pokémon y la IA. Es la mayor parte del trabajo, y es el mismo trabajo en cualquier motor.
+
+---
+
+## 3. Topología de red (y el problema real de los móviles)
+
+Tres opciones:
+
+| Opción | Cómo funciona | Pros | Contras |
+|---|---|---|---|
+| A. *Listen server* | Un móvil abre el puerto, el otro se conecta por IP | Cero infraestructura; perfecto para el prototipo | Solo funciona en la misma Wi-Fi. El anfitrión puede hacer trampa (él es el servidor). Si el anfitrión cierra la app, se acaba la partida |
+| B. Servidor dedicado | Un proceso Godot *headless* en un VPS; ambos móviles son clientes | Autoridad real, guardado persistente, reconexión, funciona por Internet | Cuesta un VPS (unos pocos dólares al mes) y hay que operarlo |
+| C. P2P por Internet | Un móvil abre el puerto a Internet | Sin servidor propio | **Inviable en la práctica:** los operadores móviles usan CGNAT, los routers domésticos bloquean entrante y UPnP no es fiable |
+
+**Decisión:** empezar con A (para demostrar la sincronización con dos teléfonos) y migrar a B antes de construir contenido. La lógica de servidor vive en un único autoload (`Game`) protegido por `multiplayer.is_server()`, de modo que pasar a B es exportar el mismo proyecto como servidor Linux sin reescribir nada.
+
+Esto responde a tus requisitos "Wi-Fi o Internet" y "guardado persistente y autoritativo". Con A no es posible garantizar que un cliente (o el anfitrión) no manipule datos; con B sí.
+
+---
+
+## 4. Modelo de sincronización (prototipo)
+
+**Principio:** el cliente envía *intención*, nunca *estado*.
+
+| Mensaje | Dirección | Fiabilidad | Contenido |
+|---|---|---|---|
+| `_s_input(dir)` | cliente → servidor | fiable | Dirección cardinal (`ZERO/UP/DOWN/LEFT/RIGHT`); solo se envía al cambiar |
+| `_c_roster(dict)` | servidor → todos | fiable | Quién está conectado, nombre y color |
+| `_c_snapshot(dict)` | servidor → todos | no fiable, ordenado | Posición, orientación y si camina, 20 veces por segundo |
+
+**Servidor** (60 Hz de física): mueve casillas con duración fija (0,20 s), comprueba colisiones con el mapa y entre jugadores, y rechaza cualquier entrada que no sea una dirección cardinal válida.
+
+**Cliente:** pinta lo que dice el servidor con suavizado exponencial.
+
+**Limitaciones conocidas del prototipo (deliberadas):**
+
+- Sin predicción en el cliente: el invitado nota el retardo de ida y vuelta (en Wi-Fi local es imperceptible; por Internet se añadirá predicción).
+- Sin reconexión con identidad: si el invitado se desconecta y vuelve, reaparece en el punto de inicio. Cuando haya guardado, se identificará por un ID de jugador persistente.
+- Todas las RPC viven en el autoload `Game` (ruta `/root/Game` idéntica en todos los dispositivos), lo que evita el problema clásico de rutas de nodos distintas entre cliente y servidor.
+
+---
+
+## 5. Combate cooperativo 2v2 (diseño para el Hito 1)
+
+- El **servidor** es el único que resuelve turnos. Estado de batalla, RNG con semilla y reglas viven ahí.
+- Cada turno: el servidor envía `solicitar_eleccion` a cada jugador; cada cliente responde con su acción (movimiento + objetivo, cambio, objeto); cuando están ambas (o vence el temporizador), el servidor resuelve y envía un **registro de eventos** (daño, estados, mensajes) que los clientes reproducen como animación.
+- El cliente nunca calcula daño. Solo muestra el registro.
+- Orden de resolución: prioridad → velocidad (con efectos de clima/terreno/objetos) → desempate con RNG del servidor.
+- Los datos (estadísticas base, tipos, movimientos, habilidades) irán en JSON versionado. Los sistemas que pides (tipo Hada, Megaevolución, climas, terrenos, habilidades de generaciones posteriores) se modelan como **efectos declarativos + ganchos** (`on_switch_in`, `on_before_move`, `on_damage`…), lo que permite añadirlos sin tocar el núcleo.
+
+Aviso de alcance: un motor de combate fiel a las mecánicas modernas es, por sí solo, un proyecto grande. Para el Hito 1 se implementará un subconjunto (daño, tipos, prioridad, 2v2, 4 movimientos de prueba) y se ampliará por capas, con pruebas automáticas comparando resultados esperados.
+
+---
+
+## 6. Guardado y persistencia
+
+- **Datos de la partida compartida** (progreso de historia, banderas de eventos, posiciones): propiedad del servidor.
+- **Datos por jugador** (equipo, inventario, PC): también en el servidor, identificados por un ID de jugador persistente; el cliente conserva una copia de caché para mostrar menús sin esperar a la red.
+- Formato: JSON atómico (escribir a archivo temporal y renombrar) en el Hito 2; SQLite si el volumen lo justifica.
+- Con servidor dedicado, el guardado automático ocurre en el servidor aunque un móvil se apague.
+
+---
+
+## 7. Riesgos principales
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| NAT/CGNAT impide jugar por Internet | Bloquea el objetivo "Internet" | Servidor dedicado con códigos de sala (Hito 3) |
+| Alcance del contenido (386 Pokémon, movimientos, habilidades, mapas de Sinnoh, IA) | Años de trabajo si se aborda entero | Vertical slice primero; datos generados por script; contenido por oleadas |
+| Motor de combate con errores sutiles | Combates injustos o rotos | Pruebas automáticas con casos conocidos; servidor autoritativo con registro de eventos reproducible |
+| Pantallas pequeñas y táctil | Menús incómodos | Diseñar UI a 1280×720 con zonas táctiles mínimas de 56 px; probar en móvil real desde el principio |
+| Trampas del anfitrión (listen server) | Partida no fiable | Aceptado en prototipo; resuelto con servidor dedicado |
+| **Propiedad intelectual** | Nintendo/Game Freak/The Pokémon Company retiran fangames con regularidad | Sprites, música y nombres oficiales son material protegido. El proyecto usa gráficos propios de relleno; reemplazar por arte original antes de cualquier distribución pública |
+| Latencia en Internet | Sensación de retardo | Predicción en cliente para el movimiento; el combate por turnos tolera latencia |
+
+---
+
+## 8. Plan por hitos
+
+Los hitos siguen el orden que pediste: mapa de prueba → conectar teléfonos → verse y moverse → combate 2v2 → guardado/sync → Sinnoh. Cada hito tiene un criterio de salida comprobable; no se pasa al siguiente sin cumplirlo.
+
+| Hito | Contenido | Criterio de salida |
+|---|---|---|
+| **H0 (este entrega)** | Mapa de prueba, conexión anfitrión/invitado, dos personajes visibles que se mueven, controles táctiles | Dos instancias en un PC **y** dos móviles Android en la misma Wi-Fi se ven y se mueven mutuamente |
+| H1 | Combate 2v2 mínimo servidor-autoritativo (daño, tipos, prioridad) con interfaz táctil; encuentro en hierba alta | Dos móviles completan un combate; ambos ven exactamente el mismo resultado |
+| H2 | Guardado persistente, ID de jugador, reconexión | Cerrar y reabrir ambas apps restaura mundo y equipos; una desconexión se recupera sin perder el combate |
+| H3 | Servidor dedicado headless en VPS, códigos de sala, predicción de movimiento | Dos móviles en redes distintas (datos móviles y Wi-Fi) juegan la misma partida |
+| H4 | Primer fragmento de Sinnoh (Pueblo Arena, ruta, primera ciudad) con importación desde Tiled | Se recorre el fragmento sin errores de colisión ni desincronización |
+| H5 | Base de datos Pokémon (generaciones 1–3) generada por script + estadísticas/IV/EV/naturalezas | Cálculo de estadísticas verificado contra valores conocidos |
+| H6+ | Fases 5–11 del plan original: combate completo, Megaevolución, entrenamiento, entrenadores e IA, historia cooperativa, Liga y contenido posterior, optimización y distribución | Se define al cerrar H5 |
+
+No doy fechas: dependen de cuántas horas semanales puedas dedicar y de si trabajas solo o en equipo. Lo realista es considerar H0–H3 como la base técnica y todo lo posterior como producción de contenido continua.
+
+---
+
+## 9. Estructura de carpetas
+
+```
+sinnoh-coop/
+├── project.godot
+├── scenes/
+│   └── main.tscn            # única escena; el resto se construye por código
+├── scripts/
+│   ├── net.gd               # autoload "Net": crear/unirse/salir (ENet)
+│   ├── game.gd              # autoload "Game": simulación del servidor + RPC
+│   ├── map_data.gd          # mapa de prueba y colisiones
+│   ├── main.gd              # cambia entre menú y mundo
+│   ├── menu.gd              # menú de anfitrión/invitado
+│   ├── world.gd             # vista del mundo, cámara, HUD, entrada
+│   ├── map_view.gd          # dibujo del mapa de prueba
+│   ├── player_view.gd       # representación de un jugador
+│   └── touch_controls.gd    # cruceta táctil multitoque
+└── docs/
+    └── ARQUITECTURA.md
+```
+
+Estructura prevista a partir de H1: `scripts/battle/`, `data/` (JSON), `maps/` (Tiled), `server/` (preset de exportación headless).
+
+---
+
+## 10. Decisiones que necesito de ti
+
+1. **Servidor dedicado:** ¿estás dispuesto a pagar un VPS pequeño (o usar uno que ya tengas) para el modo Internet? Sin él, el juego por Internet no es fiable.
+2. **Arte:** ¿usarás arte propio / de encargo, o de momento solo relleno de desarrollo?
+3. **Equipo:** ¿trabajas solo? Afecta al ritmo y a cuánto contenido es realista por hito.
