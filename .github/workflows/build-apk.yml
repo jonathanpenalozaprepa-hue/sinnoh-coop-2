@@ -10,6 +10,7 @@ permissions:
 
 env:
   GODOT_VERSION: "4.3"
+  HOME: /root
 
 jobs:
   apk:
@@ -29,8 +30,15 @@ jobs:
 
       - name: Preparar plantillas y clave de depuracion
         run: |
-          mkdir -v -p ~/.local/share/godot/export_templates/
-          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable || true
+          T="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          if [ ! -f "$T/android_debug.apk" ]; then
+            FOUND=$(find / -name android_debug.apk -not -path "*/proc/*" 2>/dev/null | head -1)
+            echo "android_debug.apk encontrado en: [$FOUND]"
+            test -n "$FOUND" || (echo "NO HAY PLANTILLAS DE EXPORTACION EN LA IMAGEN" && exit 1)
+            mkdir -p "$T"
+            cp -r "$(dirname "$FOUND")"/. "$T"/
+          fi
+          echo "== plantillas en $T"; ls -la "$T"
           ls /root/debug.keystore
           {
             echo 'keystore/debug="/root/debug.keystore"'
