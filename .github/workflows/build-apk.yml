@@ -10,61 +10,29 @@ permissions:
 
 env:
   GODOT_VERSION: "4.3"
-  HOME: /root
 
 jobs:
-  apk:
+  # ---------------------------------------------------------------
+  # Trabajo A: imagen preparada, probando varias variantes del preset
+  # ---------------------------------------------------------------
+  apk-contenedor:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     container:
       image: barichello/godot-ci:4.3
+    env:
+      HOME: /root
     steps:
       - uses: actions/checkout@v4
 
       - name: Comprobar archivos del proyecto
         run: |
-          pwd
           ls -la
-          test -f project.godot || (echo "FALTA project.godot en la raiz del repositorio" && exit 1)
-          test -f export_presets.cfg || (echo "FALTA export_presets.cfg en la raiz del repositorio" && exit 1)
-
-      - name: Preparar plantillas y clave de depuracion
-        run: |
-          T="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
-          if [ ! -f "$T/android_debug.apk" ]; then
-            FOUND=$(find / -name android_debug.apk -not -path "*/proc/*" 2>/dev/null | head -1)
-            echo "android_debug.apk encontrado en: [$FOUND]"
-            test -n "$FOUND" || (echo "NO HAY PLANTILLAS DE EXPORTACION EN LA IMAGEN" && exit 1)
-            mkdir -p "$T"
-            cp -r "$(dirname "$FOUND")"/. "$T"/
-          fi
-          echo "== plantillas en $T"; ls -la "$T"
-          # Averiguar donde busca REALMENTE Godot sus plantillas y copiarlas ahi tambien
-          printf 'extends SceneTree\nfunc _init():\n\tprint("DATADIR=", OS.get_data_dir())\n\tquit()\n' > /tmp/dd.gd
-          godot --headless --script /tmp/dd.gd 2>&1 | tee /tmp/dd.log || true
-          D=$(grep -o 'DATADIR=.*' /tmp/dd.log | head -1 | cut -d= -f2-)
-          echo "Godot usa como carpeta de datos: [$D]"
-          GBIN=$(dirname "$(readlink -f "$(which godot)")")
-          for DEST in "$D/godot/export_templates/${GODOT_VERSION}.stable" "$GBIN/editor_data/export_templates/${GODOT_VERSION}.stable"; do
-            case "$DEST" in /godot/*) continue;; esac
-            if [ "$DEST" != "$T" ] && [ ! -f "$DEST/android_debug.apk" ]; then
-              mkdir -p "$DEST" && cp -r "$T"/. "$DEST"/ && echo "plantillas copiadas a $DEST"
-            fi
-          done
-          ls -la "$GBIN" | head -20
-          godot --version
-          ls /root/debug.keystore
-          {
-            echo 'keystore/debug="/root/debug.keystore"'
-            echo 'keystore/debug_user="androiddebugkey"'
-            echo 'keystore/debug_password="android"'
-          } >> export_presets.cfg
-          tail -n 8 export_presets.cfg
+          test -f project.godot || (echo "FALTA project.godot en la raiz" && exit 1)
+          test -f export_presets.cfg || (echo "FALTA export_presets.cfg en la raiz" && exit 1)
 
       - name: Configurar Java y Android SDK en Godot
         run: |
-          echo "HOME=$HOME  JAVA_HOME=$JAVA_HOME  ANDROID_HOME=$ANDROID_HOME  ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          ls -la /root/.config/godot 2>/dev/null || true
           JARSIGNER=$(readlink -f "$(which jarsigner)")
           JAVA_DIR=$(dirname "$(dirname "$JARSIGNER")")
           SDK_DIR=$(grep -h 'export/android/android_sdk_path' /root/.config/godot/*.tres 2>/dev/null | head -1 | sed 's/.*= *"\(.*\)".*/\1/')
@@ -73,17 +41,15 @@ jobs:
             SM=$(find / -name sdkmanager -type f 2>/dev/null | head -1)
             SDK_DIR=$(dirname "$(dirname "$(dirname "$(dirname "$SM")")")")
           fi
-          echo "JAVA_DIR=$JAVA_DIR"
-          echo "SDK_DIR=$SDK_DIR"
-          ls "$SDK_DIR" || true
+          echo "JAVA_DIR=$JAVA_DIR"; echo "SDK_DIR=$SDK_DIR"
           SM=$(find "$SDK_DIR" -name sdkmanager -type f 2>/dev/null | head -1)
           if [ -n "$SM" ]; then
             yes | "$SM" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
             "$SM" --sdk_root="$SDK_DIR" "platform-tools" "build-tools;34.0.0" "platforms;android-34" || true
           fi
-          # Godot lee sus ajustes desde $HOME; generarlos si no existen
+          ls "$SDK_DIR/build-tools" || true
           mkdir -p "$HOME/.config/godot"
-          godot --headless --editor --quit --path . || true
+          godot --headless --editor --quit --path . > /dev/null 2>&1 || true
           for CFG in "$HOME"/.config/godot/editor_settings-*.tres; do
             sed -i '/^export\/android\//d' "$CFG"
             {
@@ -95,24 +61,134 @@ jobs:
             } >> "$CFG"
             echo "== $CFG"; grep 'export/android' "$CFG"
           done
+          ls -la /root/debug.keystore
+          ls "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" | head -5
 
       - name: Importar proyecto
         run: godot --headless --verbose --path . --import || true
 
-      - name: Exportar APK
+      - name: Exportar APK (varias variantes hasta que una funcione)
         run: |
-          mkdir -v -p build
-          godot --headless --verbose --path . --export-debug "Android" build/sinnoh-coop-debug.apk
-          ls -lh build
+          mkdir -p build
+          cp export_presets.cfg /tmp/presets.orig
+          OUT="$PWD/build/sinnoh-coop-debug.apk"
+          intento() {
+            NAME="$1"; shift
+            echo; echo "=================== INTENTO: $NAME"
+            rm -f "$OUT"
+            godot --headless --verbose --path . "$@" 2>&1 | grep -E "ERROR|rror|Warn|WARN|export|Export|apk" | head -30
+            if [ -s "$OUT" ]; then echo ">>> FUNCIONO: $NAME"; ls -lh "$OUT"; return 0; fi
+            echo ">>> fallo: $NAME"; return 1
+          }
+          anadir() { grep -q "^$1=" export_presets.cfg || echo "$1=$2" >> export_presets.cfg; }
+
+          intento "1 debug, preset tal cual" --export-debug "Android" "$OUT" && exit 0
+
+          sed -i 's/^package\/signed=.*/package\/signed=false/' export_presets.cfg
+          intento "2 debug, sin firma en el preset" --export-debug "Android" "$OUT" && exit 0
+
+          cp /tmp/presets.orig export_presets.cfg
+          anadir xr_features/hand_tracking 0
+          anadir xr_features/hand_tracking_frequency 0
+          anadir xr_features/passthrough 0
+          anadir apk_expansion/SALT '""'
+          anadir apk_expansion/public_key '""'
+          anadir keystore/release '""'
+          anadir keystore/release_user '""'
+          anadir keystore/release_password '""'
+          anadir gradle_build/gradle_build_directory '""'
+          anadir gradle_build/android_source_template '""'
+          anadir gradle_build/compress_native_libraries false
+          intento "3 debug, preset completado con todas las claves" --export-debug "Android" "$OUT" && exit 0
+
+          sed -i 's/^package\/signed=.*/package\/signed=false/' export_presets.cfg
+          intento "4 release sin firma + preset completo" --export-release "Android" "$OUT" && { echo "OJO: APK sin firmar"; exit 0; }
+
+          echo "TODAS LAS VARIANTES FALLARON"
+          echo "--- preset usado:"; cat export_presets.cfg
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
           name: sinnoh-coop-apk
           path: build/sinnoh-coop-debug.apk
 
-      - name: Publicar en Releases (enlace de descarga directo)
+      - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: APK build ${{ github.run_number }}
+          files: build/sinnoh-coop-debug.apk
+
+  # ---------------------------------------------------------------
+  # Trabajo B: sin contenedor, Godot oficial + SDK del ejecutor
+  # ---------------------------------------------------------------
+  apk-directo:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar Android SDK necesario
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmdline-tools;latest" "cmake;3.10.2.4988404" "ndk;23.2.8568313"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Descargar Godot y plantillas
+        run: |
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fL "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+          curl -fL "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          unzip -q templates.tpz -d tpl
+          mv tpl/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+      - name: Clave de depuracion y ajustes de Godot
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+            -keystore "$HOME/debug.keystore" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          godot --headless --editor --quit --path . > /dev/null 2>&1 || true
+          for CFG in "$HOME"/.config/godot/editor_settings-*.tres; do
+            sed -i '/^export\/android\//d' "$CFG"
+            {
+              echo "export/android/android_sdk_path = \"$ANDROID_SDK_ROOT\""
+              echo "export/android/java_sdk_path = \"$JAVA_HOME\""
+              echo "export/android/debug_keystore = \"$HOME/debug.keystore\""
+              echo "export/android/debug_keystore_user = \"androiddebugkey\""
+              echo "export/android/debug_keystore_pass = \"android\""
+            } >> "$CFG"
+            echo "== $CFG"; grep 'export/android' "$CFG"
+          done
+
+      - name: Importar proyecto
+        run: godot --headless --verbose --path . --import || true
+
+      - name: Exportar APK
+        run: |
+          mkdir -p build
+          godot --headless --verbose --path . --export-debug "Android" "$PWD/build/sinnoh-coop-debug.apk"
+          ls -lh build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sinnoh-coop-apk-directo
+          path: build/sinnoh-coop-debug.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-directo-${{ github.run_number }}
+          name: APK directo build ${{ github.run_number }}
           files: build/sinnoh-coop-debug.apk
