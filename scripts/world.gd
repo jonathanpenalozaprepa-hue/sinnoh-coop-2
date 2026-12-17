@@ -8,6 +8,8 @@ var _players_root: Node2D
 var _camera: Camera2D
 var _touch: TouchControls
 var _status: Label
+var _hud_root: Control
+var _battle_view: BattleView
 var _last_dir := Vector2i.ZERO
 
 
@@ -30,6 +32,9 @@ func _ready() -> void:
 
 	Game.roster_changed.connect(_sync_roster)
 	Game.snapshot_received.connect(_on_snapshot)
+	Game.battle_started.connect(_on_battle_started)
+	Game.battle_updated.connect(_on_battle_updated)
+	Game.battle_aborted.connect(_on_battle_aborted)
 	_sync_roster()
 	_on_snapshot(Game.last_snapshot)
 
@@ -43,6 +48,7 @@ func _build_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	_hud_root = root
 
 	_status = Label.new()
 	_status.position = Vector2(16, 12)
@@ -61,6 +67,17 @@ func _build_hud() -> void:
 	leave_btn.offset_bottom = 72
 	leave_btn.pressed.connect(func(): Net.leave(""))
 	root.add_child(leave_btn)
+
+	var test_btn := Button.new()
+	test_btn.text = "Combate (prueba)"
+	test_btn.add_theme_font_size_override("font_size", 22)
+	test_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	test_btn.offset_left = -260
+	test_btn.offset_right = -16
+	test_btn.offset_top = 84
+	test_btn.offset_bottom = 140
+	test_btn.pressed.connect(func(): Game.request_test_battle())
+	root.add_child(test_btn)
 
 	_touch = TouchControls.new()
 	root.add_child(_touch)
@@ -101,8 +118,36 @@ func _update_status() -> void:
 	_status.text = text
 
 
+func _on_battle_started(info: Dictionary) -> void:
+	if is_instance_valid(_battle_view):
+		return
+	_touch.reset()
+	_touch.set_process_input(false)
+	_battle_view = BattleView.new()
+	_battle_view.setup(info, Game.my_combatant)
+	_battle_view.finished.connect(_on_battle_finished)
+	_hud_root.add_child(_battle_view)
+
+
+func _on_battle_updated(info: Dictionary) -> void:
+	if is_instance_valid(_battle_view):
+		_battle_view.on_update(info)
+
+
+func _on_battle_aborted(reason: String) -> void:
+	if is_instance_valid(_battle_view):
+		_battle_view.on_abort(reason)
+
+
+func _on_battle_finished() -> void:
+	if is_instance_valid(_battle_view):
+		_battle_view.queue_free()
+	_battle_view = null
+	_touch.set_process_input(true)
+
+
 func _process(_delta: float) -> void:
-	var dir := _read_direction()
+	var dir := Vector2i.ZERO if is_instance_valid(_battle_view) else _read_direction()
 	if dir != _last_dir:
 		_last_dir = dir
 		Game.send_input(dir)

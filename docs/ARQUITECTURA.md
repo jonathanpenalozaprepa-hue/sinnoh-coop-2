@@ -1,6 +1,6 @@
 # Sinnoh Coop — Arquitectura técnica (Fase 1)
 
-Estado del documento: v0.1 · 2026-12-11
+Estado del documento: v0.2 · 2026-12-16 (H0 verificado en 2 móviles; H1 escrito, pendiente de probar)
 Alcance: decisiones técnicas, riesgos y plan por hitos. El código que lo acompaña cubre **solo** los pasos 1–3 del plan (mapa de prueba, conexión de dos dispositivos, personajes visibles y sincronizados).
 
 ---
@@ -164,3 +164,12 @@ Estructura prevista a partir de H1: `scripts/battle/`, `data/` (JSON), `maps/` (
 1. **Servidor dedicado:** ¿estás dispuesto a pagar un VPS pequeño (o usar uno que ya tengas) para el modo Internet? Sin él, el juego por Internet no es fiable.
 2. **Arte:** ¿usarás arte propio / de encargo, o de momento solo relleno de desarrollo?
 3. **Equipo:** ¿trabajas solo? Afecta al ritmo y a cuánto contenido es realista por hito.
+
+---
+
+## 11. Registro de cambios
+
+**v0.2 (H1, combate 2v2).** Se añade `scripts/battle/` (datos, motor, vista) y las RPC de combate en `Game`:
+`_s_battle_choice` (cliente → servidor), `_c_battle_start`, `_c_battle_update`, `_c_battle_locked`, `_c_battle_abort` (servidor → todos, fiables).
+El servidor congela el movimiento durante el combate, valida cada elección con `BattleEngine.valid_action`, y envía a ambos el mismo registro de eventos.
+H0 verificado en dos móviles Android conectados por Tailscale (IP 100.x). Hito 1 pendiente de prueba en dispositivo.

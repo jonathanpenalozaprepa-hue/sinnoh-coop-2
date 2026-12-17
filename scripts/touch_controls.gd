@@ -48,6 +48,12 @@ func _update_from(pos: Vector2) -> void:
 		_set_direction(Vector2i(0, int(signf(off.y))))
 
 
+## Suelta cualquier toque activo (se usa al abrir la pantalla de combate).
+func reset() -> void:
+	_index = -1
+	_set_direction(Vector2i.ZERO)
+
+
 func _set_direction(d: Vector2i) -> void:
 	if d != direction:
 		direction = d

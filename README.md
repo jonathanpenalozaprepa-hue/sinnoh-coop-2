@@ -1,21 +1,39 @@
-# Sinnoh Coop — Prototipo H0
+# Sinnoh Coop — Prototipo H1 (combate 2v2)
 
 Mapa de prueba con dos jugadores en el mismo mundo, conexión anfitrión/invitado y movimiento sincronizado. Es el primer hito de `docs/ARQUITECTURA.md`.
 
 ## Estado real
 
-Este código **no se ha ejecutado todavía en Godot** (se escribió en un entorno sin el motor). Está revisado de forma estática, pero la primera prueba real es tuya. Si algo falla al abrirlo, copia el error de la consola y lo corrijo.
-
 | Función | Estado |
 |---|---|
-| Mapa de prueba con colisiones | Escrito, sin probar en motor |
-| Anfitrión / invitado por IP (ENet, hasta 2 jugadores) | Escrito, sin probar en motor |
-| Dos personajes visibles y movimiento sincronizado (servidor autoritativo) | Escrito, sin probar en motor |
-| Cruceta táctil multitoque | Escrito, sin probar en dispositivo |
-| Combate 2v2 | **No existe aún** (Hito 1) |
+| Mapa de prueba, anfitrión/invitado, movimiento sincronizado, cruceta táctil | **Probado en 2 móviles Android** (por Tailscale) |
+| Combate 2v2 cooperativo (motor en el servidor, interfaz táctil) | **Escrito, sin probar en Godot ni en móvil** (H1) |
+| Pruebas automáticas del motor (`tests/test_battle.gd`) | Escritas; se ejecutan en la compilación en la nube (no bloquean el APK) |
 | Guardado persistente | **No existe aún** (Hito 2) |
 | Reconexión con identidad | **No existe aún** (Hito 2) |
-| Juego por Internet | **No existe aún** (Hito 3, requiere servidor dedicado) |
+| Servidor dedicado / Internet sin VPN | **No existe aún** (Hito 3) |
+
+### Qué incluye el combate de H1
+- Cada jugador controla **su** criatura (anfitrión = primera, invitado = segunda) contra 2 rivales.
+- Se activa al pisar **hierba alta** (10 % por casilla, con 4 casillas de gracia tras un combate) o con el botón **Combate (prueba)**.
+- Tipos (Llama, Marea, Brote, Común), prioridad, velocidad, golpe crítico, precisión, bonificación por tipo propio (STAB).
+- Movimientos de un objetivo, contra todos los rivales y **contra todos los demás** (daña también al aliado).
+- Solo el servidor calcula. Los clientes envían su elección y reproducen el **mismo registro de eventos**.
+- Si un jugador no elige en 45 s, el servidor elige por él. Si el compañero se desconecta, el combate se cancela.
+- Las criaturas, tipos y movimientos son **datos originales de relleno** (`scripts/battle/battle_data.gd`), pensados para sustituirse.
+
+### Límites conocidos de H1 (deliberados)
+- Sin objetos, cambio de criatura, estados alterados, habilidades, experiencia ni recompensas.
+- La IA rival es básica (mayor daño esperado, 20 % al azar).
+- El resultado del combate no se guarda; no hay captura.
+- Si un jugador se une con un combate en curso, no lo ve.
+
+## Probar la lógica del motor (opcional, con Godot instalado)
+
+```
+godot --headless --path . -s tests/test_battle.gd
+```
+Imprime los fallos y termina con código 0 si todo pasa.
 
 ## Requisitos
 

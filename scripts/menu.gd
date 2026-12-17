@@ -21,7 +21,7 @@ func _ready() -> void:
 	center.add_child(box)
 
 	box.add_child(_make_label("Sinnoh Coop", 44))
-	box.add_child(_make_label("Prototipo H0 · mapa de prueba · 2 jugadores", 20))
+	box.add_child(_make_label("Prototipo H1 · combate cooperativo 2v2", 20))
 
 	var host_btn := _make_button("Crear partida (anfitrion)")
 	host_btn.pressed.connect(func(): Net.host())
