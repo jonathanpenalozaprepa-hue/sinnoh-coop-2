@@ -64,6 +64,16 @@ jobs:
           ls -la /root/debug.keystore
           ls "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable" | head -5
 
+      - name: Ajustar project.godot para exportar a Android
+        run: |
+          sed -i 's/^config\/name=.*/config\/name="Sinnoh Coop"/' project.godot
+          if grep -q '^\[rendering\]' project.godot; then
+            grep -q 'import_etc2_astc' project.godot || sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' project.godot
+          else
+            printf '\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\n' >> project.godot
+          fi
+          echo "---- project.godot"; cat project.godot
+
       - name: Importar proyecto
         run: godot --headless --verbose --path . --import || true
 
@@ -171,6 +181,16 @@ jobs:
             } >> "$CFG"
             echo "== $CFG"; grep 'export/android' "$CFG"
           done
+
+      - name: Ajustar project.godot para exportar a Android
+        run: |
+          sed -i 's/^config\/name=.*/config\/name="Sinnoh Coop"/' project.godot
+          if grep -q '^\[rendering\]' project.godot; then
+            grep -q 'import_etc2_astc' project.godot || sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' project.godot
+          else
+            printf '\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\n' >> project.godot
+          fi
+          echo "---- project.godot"; cat project.godot
 
       - name: Importar proyecto
         run: godot --headless --verbose --path . --import || true
