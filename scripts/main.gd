@@ -6,6 +6,7 @@ var _world: World
 
 
 func _ready() -> void:
+	DisplayServer.screen_set_keep_on(true)   # evita que Android apague la pantalla (y pause la red) en plena partida
 	Net.session_started.connect(_on_session_started)
 	Net.session_failed.connect(_on_session_failed)
 	Net.session_ended.connect(_on_session_ended)

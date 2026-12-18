@@ -1,13 +1,25 @@
 class_name PlayerView
 extends Node2D
-## Representacion visual de un jugador (cuadrado de color de relleno).
-## No decide nada: interpola hacia la posicion que envia el servidor.
+## Representacion visual de un jugador: sprite pixel art con 4 direcciones y ciclo de paso,
+## sombra, nombre y marcador del jugador local. No decide nada: interpola hacia la
+## posicion que envia el servidor. Si faltan los PNG, dibuja un cuadrado de color.
+
+const SCALE := 2.0                 # px de mundo por texel
+const FRAME_W := 16
+const FRAME_H := 24
+const WALK_MS := 140
+const FEET_ROWS := 7               # filas de la hierba que tapa los pies
+const SHEETS := ["res://assets/char_host.png", "res://assets/char_guest.png"]
+const WALK_CYCLE := [1, 0, 2, 0]   # columnas de la hoja: 0 quieto, 1 paso A, 2 paso B
 
 var peer_id := 0
 var label_text := ""
 var body_color := Color.WHITE
 var is_local := false
+var skin := 0
 
+var _tex: Texture2D = null
+var _vis := Vector2.ZERO           # posicion suave (sin redondear)
 var _target := Vector2.ZERO
 var _facing := Vector2i.DOWN
 var _moving := false
@@ -20,17 +32,21 @@ static func color_for(index: int) -> Color:
 	return Color(0.25, 0.55, 0.95)
 
 
-func setup(id: int, label: String, color: Color, local: bool) -> void:
+func setup(id: int, label: String, color: Color, local: bool, skin_index: int = 0) -> void:
 	peer_id = id
 	label_text = label
 	body_color = color
 	is_local = local
+	skin = skin_index
+	var path: String = SHEETS[skin_index % SHEETS.size()]
+	_tex = load(path) as Texture2D
 	queue_redraw()
 
 
 func apply_state(pos: Vector2, facing: Vector2i, moving: bool) -> void:
 	_target = pos
 	if not _has_state:
+		_vis = pos
 		position = pos
 		_has_state = true
 	if facing != _facing or moving != _moving:
@@ -40,18 +56,74 @@ func apply_state(pos: Vector2, facing: Vector2i, moving: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	if position.distance_to(_target) > MapData.TILE * 3:
-		position = _target
+	if _vis.distance_to(_target) > MapData.TILE * 3:
+		_vis = _target
 	else:
-		position = position.lerp(_target, minf(1.0, delta * 20.0))
+		_vis = _vis.lerp(_target, minf(1.0, delta * 20.0))
+	# se ajusta a la rejilla de texels para que el pixel art no "tiemble"
+	position = (_vis / SCALE).round() * SCALE
+	if _moving or is_local:
+		queue_redraw()
+
+
+func _row_for(f: Vector2i) -> int:
+	if f.x < 0:
+		return 1
+	if f.x > 0:
+		return 2
+	if f.y < 0:
+		return 3
+	return 0
 
 
 func _draw() -> void:
-	draw_rect(Rect2(6, 26, 20, 4), Color(0, 0, 0, 0.3))
-	draw_rect(Rect2(6, 6, 20, 20), body_color)
-	draw_rect(Rect2(6, 6, 20, 20), Color.BLACK, false, 2.0)
-	var nose := Vector2(16, 16) + Vector2(_facing) * 8.0
-	draw_circle(nose, 3.0, Color.WHITE)
-	draw_string(ThemeDB.fallback_font, Vector2(-24, -4), label_text, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color.WHITE)
+	var ts := float(MapData.TILE)
+	# sombra
+	var pts := PackedVector2Array()
+	for i in 16:
+		var a := TAU * float(i) / 16.0
+		pts.append(Vector2(ts * 0.5 + cos(a) * 11.0, ts - 4.0 + sin(a) * 4.0))
+	draw_colored_polygon(pts, Color(0.05, 0.08, 0.05, 0.30))
+
+	var ms := Time.get_ticks_msec()
+	if _tex != null:
+		var col := 0
+		if _moving:
+			col = int(WALK_CYCLE[int(ms / WALK_MS) % WALK_CYCLE.size()])
+		var src := Rect2(col * FRAME_W, _row_for(_facing) * FRAME_H, FRAME_W, FRAME_H)
+		var dst := Rect2(0.0, ts - FRAME_H * SCALE, FRAME_W * SCALE, FRAME_H * SCALE)
+		draw_texture_rect_region(_tex, dst, src)
+		_draw_grass_feet(ts, ms)
+	else:
+		draw_rect(Rect2(6, 6, 20, 20), body_color)
+		draw_rect(Rect2(6, 6, 20, 20), Color.BLACK, false, 2.0)
+		draw_circle(Vector2(16, 16) + Vector2(_facing) * 8.0, 3.0, Color.WHITE)
+
+	# nombre y marcador del jugador local
+	var font := ThemeDB.fallback_font
+	var name_pos := Vector2(-32.0, -ts * 0.5 - 6.0)
+	draw_string_outline(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 64.0, 12, 5, Color(0.05, 0.07, 0.16, 0.9))
+	draw_string(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 64.0, 12, Color(1.0, 0.97, 0.88))
 	if is_local:
-		draw_circle(Vector2(16, -14), 3.0, Color(1.0, 0.9, 0.2))
+		var bob := sin(float(ms) / 180.0) * 2.0
+		var cx := ts * 0.5
+		var top := -ts * 0.5 - 28.0 + bob
+		var dark := PackedVector2Array([Vector2(cx - 7.0, top - 1.0), Vector2(cx + 7.0, top - 1.0), Vector2(cx, top + 9.0)])
+		var gold := PackedVector2Array([Vector2(cx - 5.0, top + 1.0), Vector2(cx + 5.0, top + 1.0), Vector2(cx, top + 7.0)])
+		draw_colored_polygon(dark, Color(0.08, 0.10, 0.22))
+		draw_colored_polygon(gold, Color(0.98, 0.80, 0.30))
+
+
+## Cuando se camina por hierba alta, las hojas tapan los pies.
+func _draw_grass_feet(ts: float, ms: int) -> void:
+	var tile := Vector2i((position + Vector2(ts, ts) * 0.5) / ts)
+	if MapData.tile_at(tile) != ",":
+		return
+	var atlas := TileArt.texture()
+	if atlas == null:
+		return
+	var src := TileArt.region("tgrass_feet_%d" % (int(ms / 450) % 2))
+	if src.size.x <= 0.0:
+		return
+	var h := float(FEET_ROWS) * SCALE
+	draw_texture_rect_region(atlas, Rect2(0.0, ts - h, ts, h), src)

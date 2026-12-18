@@ -5,26 +5,30 @@ extends Control
 
 signal finished
 
-const EVENT_SECONDS := 0.9
+const EVENT_SECONDS := 0.9       # debe coincidir con Game.EVENT_SECONDS
 
 var _mons: Array = []
 var _hp: Array = []
 var _my_idx := -1
 var _turn := 1
-var _start_deadline := 45.0
+var _deadline_total := 45.0
 
-var _panels: Array = []          # indice de combatiente -> {"root","bar","hp"}
+var _cards: Array = []           # StatusCard por indice de combatiente
+var _sprites: Array = []         # CreatureSprite por indice de combatiente
 var _queue: Array = []
 var _running := false
-var _busy := true
+var _busy := false               # true SOLO mientras se reproducen eventos
 var _chosen := false
 var _over := false
 var _pending_slot := -1
 var _time_left := 0.0
 var _counting := false
 
-var _log: Label
+var _arena: Control
+var _msg: Label
 var _prompt: Label
+var _turn_label: Label
+var _timer_bar: HpBar
 var _timer_label: Label
 var _moves_grid: GridContainer
 var _target_box: HBoxContainer
@@ -34,7 +38,7 @@ var _continue_btn: Button
 func setup(info: Dictionary, my_idx: int) -> void:
 	_mons = info["mons"]
 	_my_idx = my_idx
-	_start_deadline = float(info["deadline"])
+	_deadline_total = float(info["deadline"])
 	_hp = []
 	for m in _mons:
 		_hp.append(int(m["hp"]))
@@ -43,126 +47,156 @@ func setup(info: Dictionary, my_idx: int) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_sprites.resize(4)
+	_cards.resize(4)
 
-	var bg := ColorRect.new()
-	bg.color = Color(0.09, 0.13, 0.19)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	var backdrop := BattleBackdrop.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(backdrop)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
+		margin.add_theme_constant_override("margin_" + side, 16)
 	add_child(margin)
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	margin.add_child(col)
 
-	_panels.resize(4)
-	col.add_child(_make_row([2, 3]))
+	_arena = Control.new()
+	_arena.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_arena.custom_minimum_size = Vector2(0, 200)
+	col.add_child(_arena)
+	_build_arena()
+	_arena.resized.connect(_layout_arena)
 
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(spacer)
+	_msg = Label.new()
+	_msg.custom_minimum_size = Vector2(0, 44)
+	_msg.add_theme_font_size_override("font_size", 26)
+	_msg.add_theme_color_override("font_color", BattleUi.TEXT_DARK)
+	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_msg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	col.add_child(BattleUi.window(_msg, BattleUi.CREAM, BattleUi.AMBER, 10))
 
-	col.add_child(_make_row([0, 1]))
+	var cmd := HBoxContainer.new()
+	cmd.add_theme_constant_override("separation", 12)
+	col.add_child(cmd)
+	cmd.add_child(_build_info_panel())
 
-	_log = Label.new()
-	_log.custom_minimum_size = Vector2(0, 40)
-	_log.add_theme_font_size_override("font_size", 24)
-	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_log)
-
-	var prompt_row := HBoxContainer.new()
-	col.add_child(prompt_row)
-	_prompt = Label.new()
-	_prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_prompt.add_theme_font_size_override("font_size", 22)
-	_prompt.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5))
-	prompt_row.add_child(_prompt)
-	_timer_label = Label.new()
-	_timer_label.add_theme_font_size_override("font_size", 22)
-	prompt_row.add_child(_timer_label)
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation", 10)
+	cmd.add_child(stack)
 
 	_moves_grid = GridContainer.new()
 	_moves_grid.columns = 2
-	_moves_grid.add_theme_constant_override("h_separation", 12)
-	_moves_grid.add_theme_constant_override("v_separation", 12)
-	col.add_child(_moves_grid)
+	_moves_grid.add_theme_constant_override("h_separation", 10)
+	_moves_grid.add_theme_constant_override("v_separation", 10)
+	stack.add_child(_moves_grid)
 
 	_target_box = HBoxContainer.new()
-	_target_box.add_theme_constant_override("separation", 12)
-	col.add_child(_target_box)
+	_target_box.add_theme_constant_override("separation", 10)
+	stack.add_child(_target_box)
 
-	_continue_btn = Button.new()
-	_continue_btn.text = "Continuar"
-	_continue_btn.custom_minimum_size = Vector2(0, 72)
-	_continue_btn.add_theme_font_size_override("font_size", 28)
+	_continue_btn = BattleUi.labeled_card(BattleUi.AMBER, "Continuar", "Volver al mapa")
 	_continue_btn.visible = false
 	_continue_btn.pressed.connect(func(): finished.emit())
-	col.add_child(_continue_btn)
+	stack.add_child(_continue_btn)
 
 	Game.battle_locked.connect(_on_locked)
 
-	var foes: String = "%s y %s" % [_mons[2]["name"], _mons[3]["name"]]
-	_log.text = "¡Aparecen %s!" % foes
-	_begin_choice(_start_deadline)
+	_say("¡Aparecen %s y %s!" % [_mons[2]["name"], _mons[3]["name"]])
+	_begin_choice(_deadline_total)
+	call_deferred("_layout_arena")
+	_play_intro()
 
 
-func _make_row(indices: Array) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
-	for i in indices:
-		row.add_child(_make_panel(int(i)))
-	return row
-
-
-func _tag(i: int) -> String:
+func _tag_text(i: int) -> String:
 	if i >= 2:
-		return "rival"
+		return "RIVAL"
 	if i == _my_idx:
-		return "tu"
-	return "companero"
+		return "TÚ"
+	return "COMPAÑERO"
 
 
-func _make_panel(i: int) -> PanelContainer:
-	var m: Dictionary = _mons[i]
-	var pc := PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _build_arena() -> void:
+	for i in 4:
+		var m: Dictionary = _mons[i]
+		var s := CreatureSprite.new()
+		s.species = str(m["species"])
+		s.body_color = BattleUi.type_color(str(m["type"]))
+		s.facing = 1 if i < 2 else -1
+		_arena.add_child(s)
+		_sprites[i] = s
+	for i in 4:
+		var c := StatusCard.new()
+		c.setup(_mons[i], _tag_text(i), i == _my_idx, i < 2)
+		_arena.add_child(c)
+		_cards[i] = c
 
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
-	pc.add_child(hb)
 
-	var icon := ColorRect.new()
-	icon.custom_minimum_size = Vector2(72, 72)
-	icon.color = BattleData.TYPE_COLORS.get(str(m["type"]), Color.GRAY)
-	hb.add_child(icon)
+func _layout_arena() -> void:
+	if _arena == null or _cards.size() < 4:
+		return
+	var w := _arena.size.x
+	var h := _arena.size.y
+	var cw := minf(380.0, w * 0.42)
+	var first: StatusCard = _cards[0]
+	first.custom_minimum_size = Vector2(cw, 0)
+	var ch := first.get_combined_minimum_size().y
+	for k in 2:
+		var foe: StatusCard = _cards[2 + k]
+		foe.custom_minimum_size = Vector2(cw, 0)
+		foe.size = Vector2(cw, ch)
+		foe.position = Vector2(0, float(k) * (ch + 8.0))
+		var ally: StatusCard = _cards[k]
+		ally.custom_minimum_size = Vector2(cw, 0)
+		ally.size = Vector2(cw, ch)
+		ally.position = Vector2(w - cw, h - 2.0 * ch - 8.0 + float(k) * (ch + 8.0))
+	var centers := [
+		Vector2(w * 0.25, h * 0.66), Vector2(w * 0.42, h * 0.78),
+		Vector2(w * 0.62, h * 0.30), Vector2(w * 0.82, h * 0.20),
+	]
+	for i in 4:
+		var s: CreatureSprite = _sprites[i]
+		s.position = (centers[i] as Vector2) - s.size * 0.5
 
+
+func _play_intro() -> void:
+	for i in 4:
+		var s: CreatureSprite = _sprites[i]
+		s.play_intro(Vector2(-380, 0) if i < 2 else Vector2(380, 0))
+
+
+func _build_info_panel() -> Control:
 	var vb := VBoxContainer.new()
-	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(vb)
+	vb.add_theme_constant_override("separation", 6)
 
-	var name_label := Label.new()
-	name_label.add_theme_font_size_override("font_size", 22)
-	name_label.text = "%s  Nv%d  [%s]  (%s)" % [m["name"], m["level"], BattleData.TYPE_NAMES.get(str(m["type"]), "?"), _tag(i)]
-	vb.add_child(name_label)
+	_turn_label = Label.new()
+	_turn_label.add_theme_font_size_override("font_size", 28)
+	_turn_label.add_theme_color_override("font_color", BattleUi.AMBER)
+	vb.add_child(_turn_label)
 
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.max_value = float(m["max_hp"])
-	bar.value = float(m["hp"])
-	bar.custom_minimum_size = Vector2(0, 20)
-	vb.add_child(bar)
+	_timer_bar = HpBar.new()
+	_timer_bar.custom_minimum_size = Vector2(0, 14)
+	vb.add_child(_timer_bar)
 
-	var hp_label := Label.new()
-	hp_label.add_theme_font_size_override("font_size", 18)
-	hp_label.text = "PS %d/%d" % [m["hp"], m["max_hp"]]
-	vb.add_child(hp_label)
+	_timer_label = Label.new()
+	_timer_label.add_theme_font_size_override("font_size", 18)
+	_timer_label.add_theme_color_override("font_color", BattleUi.TEXT_LIGHT)
+	vb.add_child(_timer_label)
 
-	_panels[i] = {"root": pc, "bar": bar, "hp": hp_label}
-	return pc
+	_prompt = Label.new()
+	_prompt.custom_minimum_size = Vector2(250, 56)
+	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prompt.add_theme_font_size_override("font_size", 20)
+	_prompt.add_theme_color_override("font_color", BattleUi.TEXT_DIM)
+	vb.add_child(_prompt)
+
+	var win := BattleUi.window(vb, BattleUi.NAVY, BattleUi.TEAL, 12)
+	win.custom_minimum_size = Vector2(290, 0)
+	return win
 
 
 # ---------------------------------------------------------------- recepcion de datos del servidor
@@ -177,16 +211,18 @@ func on_abort(reason: String) -> void:
 	_queue.clear()
 	_over = true
 	_counting = false
+	_busy = false
 	_clear_menu()
 	_prompt.text = ""
 	_timer_label.text = ""
-	_log.text = reason
+	_timer_bar.visible = false
+	_say(reason)
 	_continue_btn.visible = true
 
 
 func _on_locked(idx: int) -> void:
 	if idx != _my_idx and not _chosen and not _over:
-		_prompt.text = "Tu companero ya eligio. Elige tu movimiento."
+		_prompt.text = "Tu compañero ya eligió.\nElige tu movimiento."
 
 
 func _run_queue() -> void:
@@ -204,6 +240,8 @@ func _play(info: Dictionary) -> void:
 	_counting = false
 	_clear_menu()
 	_timer_label.text = ""
+	_timer_bar.visible = false
+	_prompt.text = "Resolviendo el turno…"
 	var events: Array = info["events"]
 	for ev in events:
 		_show_event(ev)
@@ -212,45 +250,116 @@ func _play(info: Dictionary) -> void:
 			return
 	var hps: Array = info["hps"]
 	for i in 4:
-		_set_hp(i, int(hps[i]))
+		_set_hp(i, int(hps[i]), false)
 	_turn = int(info["turn"])
 	_busy = false
 	if bool(info["over"]):
 		_over = true
-		_prompt.text = "¡Victoria!" if str(info["result"]) == "win" else "Derrota…"
-		_continue_btn.visible = true
+		_show_result(str(info["result"]) == "win")
 	else:
 		_begin_choice(float(info["deadline"]))
 
 
 func _show_event(ev: Dictionary) -> void:
 	var kind := str(ev["t"])
-	if kind == "damage":
-		_set_hp(int(ev["target"]), int(ev["hp"]))
+	match kind:
+		"move":
+			var u := int(ev["user"])
+			var dir := Vector2(1, -0.35) if u < 2 else Vector2(-1, 0.35)
+			(_sprites[u] as CreatureSprite).play_attack(dir * 46.0)
+		"damage":
+			var t := int(ev["target"])
+			(_sprites[t] as CreatureSprite).play_hit()
+			_set_hp(t, int(ev["hp"]), true)
+			_float_text(t, "-%d" % int(ev["amount"]), Color(1.0, 0.45, 0.38), 0.0)
+			if bool(ev.get("crit", false)):
+				_float_text(t, "¡CRÍTICO!", BattleUi.AMBER, -34.0)
+		"miss":
+			_float_text(int(ev["target"]), "Falla", Color.WHITE, 0.0)
+		"faint":
+			var f := int(ev["target"])
+			(_sprites[f] as CreatureSprite).play_faint()
+			(_cards[f] as StatusCard).dim()
 	if ev.has("text"):
-		_log.text = str(ev["text"])
+		_say(str(ev["text"]))
 
 
-func _set_hp(i: int, hp: int) -> void:
+func _say(text: String) -> void:
+	_msg.text = text
+	_msg.visible_ratio = 0.0
+	var tw := _msg.create_tween()
+	tw.tween_property(_msg, "visible_ratio", 1.0, 0.35)
+
+
+func _float_text(i: int, text: String, color: Color, dy: float) -> void:
+	var l := Label.new()
+	l.text = text
+	l.z_index = 20
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", 34)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 8)
+	var s: CreatureSprite = _sprites[i]
+	l.position = s.position + Vector2(s.size.x * 0.28, 10.0 + dy)
+	_arena.add_child(l)
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y - 60.0, 0.8)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.4)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _set_hp(i: int, hp: int, animate: bool) -> void:
 	_hp[i] = hp
-	var p: Dictionary = _panels[i]
-	(p["bar"] as ProgressBar).value = float(hp)
-	(p["hp"] as Label).text = "PS %d/%d" % [hp, _mons[i]["max_hp"]]
-	(p["root"] as PanelContainer).modulate = Color(1, 1, 1, 0.4) if hp <= 0 else Color(1, 1, 1, 1)
+	var c: StatusCard = _cards[i]
+	c.set_hp(hp, animate)
+	if hp <= 0:
+		c.dim()
+		(_sprites[i] as CreatureSprite).alpha_anim = 0.0 if not animate else (_sprites[i] as CreatureSprite).alpha_anim
+
+
+func _show_result(win: bool) -> void:
+	_timer_bar.visible = false
+	_timer_label.text = ""
+	_prompt.text = ""
+	_clear_menu()
+	var l := Label.new()
+	l.text = "¡VICTORIA!" if win else "DERROTA"
+	l.add_theme_font_size_override("font_size", 72)
+	l.add_theme_color_override("font_color", BattleUi.AMBER if win else BattleUi.RED)
+	l.add_theme_color_override("font_outline_color", BattleUi.INK)
+	l.add_theme_constant_override("outline_size", 10)
+	var banner := BattleUi.window(l, BattleUi.NAVY, BattleUi.AMBER if win else BattleUi.RED, 28)
+	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+	banner.modulate = Color(1, 1, 1, 0)
+	_arena.add_child(banner)
+	banner.create_tween().tween_property(banner, "modulate:a", 1.0, 0.5)
+	_say("¡Ganaron el combate!" if win else "Sus criaturas se debilitaron…")
+	_continue_btn.visible = true
 
 
 # ---------------------------------------------------------------- eleccion del jugador
 
 func _begin_choice(deadline: float) -> void:
+	_busy = false
 	_chosen = false
 	_pending_slot = -1
+	_deadline_total = deadline
 	_time_left = deadline
+	_turn_label.text = "TURNO %d" % _turn
 	if int(_hp[_my_idx]) <= 0:
-		_prompt.text = "Tu criatura esta debilitada. Observa el combate…"
+		_prompt.text = "Tu criatura está debilitada.\nObserva el combate…"
 		_counting = false
+		_timer_bar.visible = false
+		_timer_label.text = ""
 		return
-	_prompt.text = "Turno %d: elige un movimiento" % _turn
+	_prompt.text = "Elige un movimiento"
 	_counting = true
+	_timer_bar.visible = true
+	_timer_bar.ratio = 1.0
+	_timer_label.text = "%d s" % int(deadline)
 	_show_moves()
 
 
@@ -268,11 +377,7 @@ func _show_moves() -> void:
 	var moves: Array = _mons[_my_idx]["moves"]
 	for slot in moves.size():
 		var mv: Dictionary = BattleData.MOVES[moves[slot]]
-		var b := Button.new()
-		b.text = "%s\n%s · pot. %d" % [mv["name"], BattleData.TYPE_NAMES.get(str(mv["type"]), "?"), mv["power"]]
-		b.custom_minimum_size = Vector2(0, 72)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 22)
+		var b := BattleUi.move_card(mv)
 		b.pressed.connect(_on_move_pressed.bind(slot))
 		_moves_grid.add_child(b)
 
@@ -291,23 +396,20 @@ func _on_move_pressed(slot: int) -> void:
 
 func _show_targets() -> void:
 	_clear_menu()
-	_prompt.text = "¿A quien atacar?"
+	_prompt.text = "¿A quién atacar?"
 	for idx in [2, 3]:
 		if int(_hp[idx]) <= 0:
 			continue
-		var b := Button.new()
-		b.text = str(_mons[idx]["name"])
-		b.custom_minimum_size = Vector2(0, 72)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 24)
+		var m: Dictionary = _mons[idx]
+		var sub := "%s · PS %d / %d" % [BattleUi.type_name(str(m["type"])), int(_hp[idx]), int(m["max_hp"])]
+		var b := BattleUi.labeled_card(BattleUi.RED, str(m["name"]), sub)
 		b.pressed.connect(_submit.bind(_pending_slot, idx))
 		_target_box.add_child(b)
-	var back := Button.new()
-	back.text = "Atras"
-	back.custom_minimum_size = Vector2(160, 72)
-	back.add_theme_font_size_override("font_size", 22)
+	var back := BattleUi.labeled_card(BattleUi.TEXT_DIM, "Atrás", "Cambiar de movimiento")
+	back.custom_minimum_size = Vector2(190, 84)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	back.pressed.connect(func():
-		_prompt.text = "Turno %d: elige un movimiento" % _turn
+		_prompt.text = "Elige un movimiento"
 		_show_moves())
 	_target_box.add_child(back)
 
@@ -318,12 +420,14 @@ func _submit(slot: int, target: int) -> void:
 	_chosen = true
 	_counting = false
 	_clear_menu()
+	_timer_bar.visible = false
 	_timer_label.text = ""
-	_prompt.text = "Eleccion enviada. Esperando al companero…"
+	_prompt.text = "Elección enviada.\nEsperando al compañero…"
 	Game.submit_battle_choice(slot, target)
 
 
 func _process(delta: float) -> void:
 	if _counting and not _busy and not _chosen and not _over:
 		_time_left -= delta
+		_timer_bar.ratio = clampf(_time_left / maxf(1.0, _deadline_total), 0.0, 1.0)
 		_timer_label.text = "%d s" % maxi(0, ceili(_time_left))

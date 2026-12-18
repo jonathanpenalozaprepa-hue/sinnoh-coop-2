@@ -8,6 +8,7 @@ var _players_root: Node2D
 var _camera: Camera2D
 var _touch: TouchControls
 var _status: Label
+var _status_panel: PanelContainer
 var _hud_root: Control
 var _battle_view: BattleView
 var _last_dir := Vector2i.ZERO
@@ -16,8 +17,14 @@ var _last_dir := Vector2i.ZERO
 func _ready() -> void:
 	add_child(MapView.new())
 
+	# Capas (z_index): mapa 0 < jugadores 1 < copas de los arboles 2 < mariposas 3
 	_players_root = Node2D.new()
+	_players_root.z_index = 1
+	_players_root.y_sort_enabled = true
+	_players_root.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_players_root)
+
+	add_child(Butterflies.new())
 
 	_camera = Camera2D.new()
 	_camera.zoom = Vector2(2, 2)
@@ -28,6 +35,7 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.make_current()
 
+	_build_vignette()
 	_build_hud()
 
 	Game.roster_changed.connect(_sync_roster)
@@ -37,6 +45,23 @@ func _ready() -> void:
 	Game.battle_aborted.connect(_on_battle_aborted)
 	_sync_roster()
 	_on_snapshot(Game.last_snapshot)
+
+
+## Vineta suave en los bordes de la pantalla (solo decoracion).
+func _build_vignette() -> void:
+	var tex := load("res://assets/vignette.png") as Texture2D
+	if tex == null:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	var rect := TextureRect.new()
+	rect.texture = tex
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(rect)
 
 
 func _build_hud() -> void:
@@ -50,16 +75,23 @@ func _build_hud() -> void:
 	layer.add_child(root)
 	_hud_root = root
 
+	_status_panel = PanelContainer.new()
+	_status_panel.position = Vector2(12, 12)
+	_status_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_panel.add_theme_stylebox_override("panel", PixelUi.box(Color.WHITE, 12.0))
+	root.add_child(_status_panel)
+
 	_status = Label.new()
-	_status.position = Vector2(16, 12)
-	_status.add_theme_font_size_override("font_size", 22)
-	_status.add_theme_constant_override("outline_size", 6)
-	_status.add_theme_color_override("font_outline_color", Color.BLACK)
-	root.add_child(_status)
+	_status.add_theme_font_size_override("font_size", 20)
+	_status.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+	_status.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.20))
+	_status.add_theme_constant_override("outline_size", 4)
+	_status_panel.add_child(_status)
 
 	var leave_btn := Button.new()
 	leave_btn.text = "Salir"
-	leave_btn.add_theme_font_size_override("font_size", 24)
+	PixelUi.style_button(leave_btn, 24)
 	leave_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	leave_btn.offset_left = -160
 	leave_btn.offset_right = -16
@@ -70,7 +102,7 @@ func _build_hud() -> void:
 
 	var test_btn := Button.new()
 	test_btn.text = "Combate (prueba)"
-	test_btn.add_theme_font_size_override("font_size", 22)
+	PixelUi.style_button(test_btn, 22)
 	test_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	test_btn.offset_left = -260
 	test_btn.offset_right = -16
@@ -89,7 +121,7 @@ func _sync_roster() -> void:
 		if not _views.has(id):
 			var info: Dictionary = Game.roster[id]
 			var v := PlayerView.new()
-			v.setup(id, str(info["name"]), PlayerView.color_for(int(info["color"])), id == my_id)
+			v.setup(id, str(info["name"]), PlayerView.color_for(int(info["color"])), id == my_id, int(info["color"]))
 			_players_root.add_child(v)
 			_views[id] = v
 	for id in _views.keys():
@@ -116,6 +148,7 @@ func _update_status() -> void:
 		if not ips.is_empty():
 			text += "\nIP: %s  (puerto %d)" % [", ".join(ips), Net.DEFAULT_PORT]
 	_status.text = text
+	_status_panel.call_deferred("reset_size")
 
 
 func _on_battle_started(info: Dictionary) -> void:
@@ -155,7 +188,9 @@ func _process(_delta: float) -> void:
 	var me := multiplayer.get_unique_id()
 	if _views.has(me):
 		var v: PlayerView = _views[me]
-		_camera.position = v.position + Vector2(MapData.TILE, MapData.TILE) * 0.5
+		# la camara se ajusta a la rejilla de texels (2 px de mundo) para que el pixel art no tiemble
+		var focus: Vector2 = v.position + Vector2(MapData.TILE, MapData.TILE) * 0.5
+		_camera.position = (focus / 2.0).round() * 2.0
 
 
 func _read_direction() -> Vector2i:

@@ -1,6 +1,6 @@
 # Sinnoh Coop — Arquitectura técnica (Fase 1)
 
-Estado del documento: v0.2 · 2026-12-16 (H0 verificado en 2 móviles; H1 escrito, pendiente de probar)
+Estado del documento: v0.4 · 2026-12-17 (H0 verificado en 2 móviles; combate H1 y mundo en pixel art escritos, pendientes de probar)
 Alcance: decisiones técnicas, riesgos y plan por hitos. El código que lo acompaña cubre **solo** los pasos 1–3 del plan (mapa de prueba, conexión de dos dispositivos, personajes visibles y sincronizados).
 
 ---
@@ -144,13 +144,18 @@ sinnoh-coop/
 ├── scripts/
 │   ├── net.gd               # autoload "Net": crear/unirse/salir (ENet)
 │   ├── game.gd              # autoload "Game": simulación del servidor + RPC
-│   ├── map_data.gd          # mapa de prueba y colisiones
+│   ├── map_data.gd          # mapa de la aldea y colisiones (generado por tools/gen_map.py)
 │   ├── main.gd              # cambia entre menú y mundo
 │   ├── menu.gd              # menú de anfitrión/invitado
-│   ├── world.gd             # vista del mundo, cámara, HUD, entrada
-│   ├── map_view.gd          # dibujo del mapa de prueba
-│   ├── player_view.gd       # representación de un jugador
-│   └── touch_controls.gd    # cruceta táctil multitoque
+│   ├── world.gd             # vista del mundo, cámara, capas, HUD, entrada
+│   ├── map_view.gd          # mapa por capas con autotiling de 47 piezas
+│   ├── player_view.gd       # sprite de un jugador (4 direcciones, paso, sombra)
+│   ├── touch_controls.gd    # cruceta táctil multitoque
+│   ├── world/               # map_layer, tile_art (generado), pixel_ui, butterflies
+│   └── battle/              # combate 2v2: datos, motor, interfaz
+├── assets/                  # PNG generados por tools/gen_art.py
+├── tools/                   # generador del arte y del mapa (Python, sin dependencias)
+├── tests/                   # pruebas automáticas (motor, combate, arte y mapa)
 └── docs/
     └── ARQUITECTURA.md
 ```
@@ -173,3 +178,16 @@ Estructura prevista a partir de H1: `scripts/battle/`, `data/` (JSON), `maps/` (
 `_s_battle_choice` (cliente → servidor), `_c_battle_start`, `_c_battle_update`, `_c_battle_locked`, `_c_battle_abort` (servidor → todos, fiables).
 El servidor congela el movimiento durante el combate, valida cada elección con `BattleEngine.valid_action`, y envía a ambos el mismo registro de eventos.
 H0 verificado en dos móviles Android conectados por Tailscale (IP 100.x). Hito 1 pendiente de prueba en dispositivo.
+
+**v0.3 (H1, correcciones y UI).** Corrección del bloqueo del primer turno (bandera `_busy` mal inicializada en `BattleView`).
+Interfaz de combate rediseñada (`battle_ui.gd`, `hp_bar.gd`, `status_card.gd`, `creature_sprite.gd`, `battle_backdrop.gd`).
+Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 s) y `main.gd` mantiene la pantalla encendida.
+
+**v0.4 (mundo en pixel art).** El mundo pasa de rectángulos de colores a pixel art de 16 bits **original** (el género es la inspiración; no hay sprites ni diseños de otros juegos).
+- Arte generado por código en `tools/` (Python estándar): `pixlib.py` (imagen, PNG, ruido, matemáticas del autotiling), `art_tiles.py` (terreno), `art_objects.py` (árboles, casas, puente…), `art_chars.py` (personajes), `art_ui.py` (ventana y viñeta), `gen_art.py` (empaqueta el atlas y escribe `scripts/world/tile_art.gd`), `gen_map.py` (mapa y validación), `preview_map.py` (vista previa).
+- Casilla de 16x16 texels a 2x (32 px de mundo, `MapData.TILE` no cambia: el servidor sigue igual). Cámara con zoom 2 ajustada a la rejilla de texels; `PlayerView` también se ajusta a ella.
+- `MapView` calcula la máscara de 8 vecinos de cada casilla (47 piezas canónicas) para agua, camino, bosque y hierba alta, y reparte el dibujo en capas (`MapLayer`): suelo, agua animada (4 fotogramas), decorado, hierba alta animada (2) y copas de árboles sobre los jugadores (`z_index` 2; jugadores 1).
+- El mapa nuevo es de 32x20 casillas. `MapData` añade caracteres (`=` camino, `B` puente, `f` flores, `b` arbusto, `H` casa, `F` valla, `S` cartel); `is_walkable` usa `WALKABLE := ".,=fB"`. La hierba alta sigue siendo `,`, así que el servidor (`Game`) no cambió.
+- `PixelUi` da estilo de ventana (9 porciones) al HUD; `TouchControls` se recolorea a juego.
+- Sin protocolo nuevo: el cambio es solo visual (cliente). Pruebas en `tests/test_world_art.gd`. Sin ejecutar aún en Godot ni en móvil.
+

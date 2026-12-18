@@ -16,6 +16,7 @@ var _joining := false
 
 
 func _ready() -> void:
+	multiplayer.peer_connected.connect(_relax_timeout)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -61,6 +62,16 @@ func local_ips() -> PackedStringArray:
 		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
 			out.append(a)
 	return out
+
+
+## Da mas margen a ENet antes de dar por perdido al otro dispositivo (pantalla que se apaga, VPN, etc.).
+func _relax_timeout(id: int) -> void:
+	var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if mp == null:
+		return
+	var pp := mp.get_peer(id)
+	if pp != null:
+		pp.set_timeout(32, 15000, 60000)
 
 
 func _close_peer() -> void:
