@@ -1,6 +1,6 @@
 # NOTAS DEL PROYECTO: Sinnoh Coop
 Fangame de Pokémon ambientado en Sinnoh, solo Android, con cooperativo online real para 2 jugadores.
-Versión de estas notas: **18 dic 2026 · estado: H2 (guardado y reconexión) escrito, pendiente de probar en móviles.**
+Versión de estas notas: **19 dic 2026 · estado: H2 (guardado y reconexión) escrito, pendiente de probar en móviles.**
 
 > **Para el chat nuevo:** lee este archivo completo. Si el usuario adjunta `sinnoh-coop-H2-guardado.zip`, ese ZIP es el proyecto actual (acumulativo, trae todo). Antes de programar, confirma con el usuario cuál es el siguiente paso (sección 9). No empieces de cero ni rehagas lo que ya funciona.
 
@@ -22,7 +22,7 @@ Versión de estas notas: **18 dic 2026 · estado: H2 (guardado y reconexión) es
 - Prioriza una implementación **estable** sobre muchas funciones a medias.
 - Mantén la estructura de archivos ordenada y la documentación (`README.md`, `docs/ARQUITECTURA.md`, estas notas) **actualizada** en cada entrega.
 - **Arte y contenido original.** No copiar sprites, diseños, música ni mapas de juegos oficiales. Las criaturas actuales son **de relleno y originales**. Los *datos* de juego (estadísticas, tipos, movimientos) se cargarán más adelante desde una base de datos propia.
-- **Nunca se ha ejecutado Godot en el entorno de Claude** (no hay Godot ni red). Todo el código GDScript se valida con un comprobador de sintaxis propio y con la **compilación en la nube**; la prueba real es en los móviles. Sé honesto en cada entrega.
+- **Godot SÍ se puede descargar en el entorno de Claude** (GitHub está permitido: `Godot_v4.3-stable_linux.x86_64.zip` del release 4.3-stable). Úsalo: `--headless --import`, luego los tests y `--quit-after 90` para ver errores de compilación REALES. (Antes se creía que no había Godot; por eso un error de sintaxis en `save_store.gd` llegó al móvil.) Todo el código GDScript se valida con un comprobador de sintaxis propio y con la **compilación en la nube**; la prueba real es en los móviles. Sé honesto en cada entrega.
 
 ## 3. Visión del juego (resumen del prompt original)
 - Basado en **Sinnoh / Pokémon Platino**: región, ciudades, rutas, gimnasios, Equipo Galaxia, legendarios (Dialga, Palkia, Giratina), Liga y Alto Mando, la historia principal.
@@ -166,3 +166,5 @@ Si algo falla: pedir captura del paso "Prueba del guardado y exportación de mun
 - **H1:** combate 2v2 (motor del servidor + interfaz táctil); se corrigió el bloqueo del primer turno (`_busy` mal inicializada) y se rediseñó la interfaz.
 - **Mundo pixel art (v0.4):** rediseño completo inspirado en RPG clásicos (sin copiar diseños); probado y aprobado por el usuario.
 - **H2 (v0.5):** guardado tipo Minecraft con exportación, identidad, equipos, contadores, reconexión y combate reanudable. Entregado en `sinnoh-coop-H2-guardado.zip`; **pendiente de probar**.
+
+- **v0.5.1 (19 dic):** corregido error de sintaxis en `save_store.gd:96` que rompía el guardado ("Nuevo mundo" no hacía nada). Verificado con Godot headless. Guardado aún sin probar en móviles.

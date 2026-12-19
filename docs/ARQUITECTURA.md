@@ -196,3 +196,5 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 
 
 **v0.5 (H2, guardado y reconexión).** Nuevos `scripts/save/*`, pantalla de Mundos en `menu.gd`, saludo de identidad y combate reanudable en `Game`, reintentos en `Net`, `BattleView` con modo reanudación y capa de pausa, HUD del mundo con nombre/estadísticas, botón Equipo, botón Guardar, aviso de reconexión. `tests/test_save.gd` (CI). **Nada de esto se ha ejecutado en Godot por quien lo escribió**: la primera ejecución real es la compilación en la nube y la prueba en los móviles.
+
+**v0.5.1 (corrección H2).** `scripts/save/save_store.gd` línea 96 tenía un error de sintaxis (`var p := ...` con un valor sin tipo) que impedía compilar `SaveStore`; por eso "Nuevo mundo" no hacía nada en el móvil. Corregido (`var p: String`). Verificado ejecutando Godot 4.3 headless: importación sin errores, `test_save` (70 comprobaciones) y `test_battle`/`test_world_art` pasan, y la escena principal arranca sin errores. Sigue pendiente la prueba del guardado en móviles.

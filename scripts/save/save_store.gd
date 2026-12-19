@@ -93,7 +93,7 @@ static func delete_world(world_id: String) -> void:
 	if not WorldSave.valid_id(world_id):
 		return
 	for suffix in ["", ".bak", ".tmp"]:
-		var p := path_of(world_id) + suffix
+		var p: String = path_of(world_id) + suffix
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
 
