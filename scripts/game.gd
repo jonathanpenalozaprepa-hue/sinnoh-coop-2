@@ -11,6 +11,9 @@ signal battle_started(info: Dictionary)
 signal battle_updated(info: Dictionary)
 signal battle_locked(idx: int)
 signal battle_aborted(reason: String)
+signal battle_paused(message: String, seconds: float)   # el companero se cayo: el combate espera
+signal battle_resumed(info: Dictionary)                 # el companero volvio
+signal saved(ok: bool)                                  # el anfitrion guardo la partida
 
 const TILE := MapData.TILE
 const STEP_TIME := 0.20           # segundos por casilla
@@ -19,6 +22,10 @@ const ENCOUNTER_CHANCE := 0.10    # probabilidad por casilla de hierba alta pisa
 const GRACE_STEPS := 4            # casillas de hierba sin encuentro tras un combate
 const TURN_SECONDS := 45.0        # tiempo para elegir; al agotarse el servidor elige por ti
 const EVENT_SECONDS := 0.9        # debe coincidir con BattleView.EVENT_SECONDS
+const SAVE_EVERY_SEC := 30.0      # autoguardado (solo si algo cambio)
+const PAUSE_SECONDS := 60.0       # cuanto espera un combate a que el companero vuelva
+const HELLO_TIMEOUT_MS := 6000    # quien se conecta y no se identifica en este tiempo es expulsado
+## Equipo de respaldo: solo se usa si el mundo no trae equipos (no deberia pasar).
 const PLAYER_TEAM := [
 	{"species": "brasin", "level": 12},
 	{"species": "gotan", "level": 12},
@@ -29,6 +36,11 @@ var roster: Dictionary = {}        # peer_id -> {"name": String, "color": int}
 var last_snapshot: Dictionary = {} # peer_id -> [x, y, face_x, face_y, moving]
 var in_battle := false             # replicado: hay un combate en curso
 var my_combatant := -1             # replicado: indice de mi criatura en el combate (0 = anfitrion, 1 = invitado)
+var world_name := ""               # replicado: nombre del mundo
+var world_stats: Dictionary = {}   # replicado: {"battles", "wins", "losses"}
+
+## Lo fija el menu (pantalla de mundos) justo antes de llamar a Net.host().
+var pending_world: Dictionary = {}
 
 # --- Estado solo del servidor ---
 var _players: Dictionary = {}
@@ -39,6 +51,13 @@ var _choices: Dictionary = {}      # indice de combatiente -> {"slot", "target"}
 var _battle_deadline_ms := 0
 var _grace_steps := 0
 var _encounter_rng := RandomNumberGenerator.new()
+var _world: Dictionary = {}         # mundo guardado (solo el servidor lo tiene)
+var _slot_of_peer: Dictionary = {}  # peer_id -> hueco (0 anfitrion, 1 invitado)
+var _pending_hello: Dictionary = {} # peer_id -> limite (ms) para identificarse
+var _battle_paused := false
+var _pause_end_ms := 0
+var _autosave_accum := 0.0
+var _dirty := false
 
 
 func _ready() -> void:
@@ -48,6 +67,14 @@ func _ready() -> void:
 	Net.session_started.connect(_on_session_started)
 	Net.session_ended.connect(_on_session_ended)
 	Net.session_failed.connect(_on_session_failed)
+	Net.reconnected.connect(_send_hello)
+
+
+func _notification(what: int) -> void:
+	# Android puede cerrar la app en segundo plano sin avisar: se guarda en cuanto pasa a segundo plano.
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if not _world.is_empty():
+			_save_now()
 
 
 # ---------------------------------------------------------------- API para la vista
@@ -75,6 +102,20 @@ func submit_battle_choice(slot: int, target: int) -> void:
 		_s_battle_choice.rpc_id(1, slot, target)
 
 
+## Mi hueco en el mundo (0 = anfitrion, 1 = invitado); -1 si aun no me han asignado uno.
+func my_slot() -> int:
+	var me := multiplayer.get_unique_id()
+	if roster.has(me):
+		return int((roster[me] as Dictionary).get("slot", -1))
+	return -1
+
+
+## Guardado manual (solo el anfitrion guarda; en el invitado no hace nada).
+func request_save() -> void:
+	if Net.active and multiplayer.is_server() and not _world.is_empty():
+		_save_now()
+
+
 ## Boton de prueba: pide al servidor iniciar un combate ahora mismo.
 func request_test_battle() -> void:
 	if not Net.active:
@@ -90,11 +131,28 @@ func request_test_battle() -> void:
 func _on_session_started(is_host: bool) -> void:
 	_reset()
 	if is_host:
-		_server_add_player(1)
+		_world = pending_world
+		pending_world = {}
+		if _world.is_empty():
+			_world = WorldSave.new_world("Mi mundo")
+		WorldSave.claim_host_slot(_world, PlayerIdentity.get_id(), PlayerIdentity.saved_name())
+		_server_add_player(1, 0)
+		_save_now()
+	else:
+		_send_hello()
 
 
 func _on_session_ended(_reason: String) -> void:
+	if not _world.is_empty():
+		_save_now()
 	_reset()
+
+
+## El invitado se identifica ante el servidor (tambien tras reconectar).
+func _send_hello() -> void:
+	if not Net.active or multiplayer.is_server():
+		return
+	_s_hello.rpc_id(1, PlayerIdentity.get_id(), PlayerIdentity.saved_name())
 
 
 func _on_session_failed(_reason: String) -> void:
@@ -112,63 +170,186 @@ func _reset() -> void:
 	_grace_steps = 0
 	in_battle = false
 	my_combatant = -1
+	world_name = ""
+	world_stats = {}
+	_world = {}
+	_slot_of_peer = {}
+	_pending_hello = {}
+	_battle_paused = false
+	_autosave_accum = 0.0
+	_dirty = false
 
 
 func _on_peer_connected(id: int) -> void:
 	if Net.active and multiplayer.is_server():
-		_server_add_player(id)
+		# Aun no es jugador: debe identificarse con _s_hello antes de aparecer en el mundo.
+		_pending_hello[id] = Time.get_ticks_msec() + HELLO_TIMEOUT_MS
 
 
 func _on_peer_disconnected(id: int) -> void:
-	if Net.active and multiplayer.is_server() and _players.has(id):
-		if _battle != null:
-			_abort_battle("Tu companero se desconecto. El combate se cancelo.")
-		_players.erase(id)
-		_server_broadcast_roster()
+	_pending_hello.erase(id)
+	if not (Net.active and multiplayer.is_server()) or not _players.has(id):
+		return
+	var idx := _battle_idx_of_peer(id)
+	_server_remove_player(id)
+	if _battle != null and not _battle.over and idx >= 0:
+		# No se cancela el combate: espera a que el companero vuelva con el mismo personaje.
+		_battle_paused = true
+		_pause_end_ms = Time.get_ticks_msec() + int(PAUSE_SECONDS * 1000.0)
+		_c_battle_pause.rpc("Tu companero perdio la conexion.\nEsperando a que vuelva…", PAUSE_SECONDS)
 
 
 # ---------------------------------------------------------------- servidor
 
-func _server_add_player(id: int) -> void:
-	var spawn := _free_spawn()
+func _server_add_player(id: int, slot: int) -> void:
+	var avoid := Vector2i(-1, -1)
+	for other in _players:
+		if other != id:
+			avoid = (_players[other] as Dictionary)["tile"]
+	var spawn := WorldSave.slot_tile(_world, slot, avoid)
+	var slot_data: Dictionary = (_world["slots"] as Array)[slot]
 	_players[id] = {
 		"tile": spawn,
 		"from": spawn,
 		"to": spawn,
 		"t": 0.0,
 		"moving": false,
-		"facing": Vector2i.DOWN,
+		"facing": WorldSave.slot_facing(_world, slot),
 		"input": Vector2i.ZERO,
 		"pos": Vector2(spawn * TILE),
-		"name": "Anfitrion" if id == 1 else "Invitado",
-		"color": 0 if id == 1 else 1,
+		"name": str(slot_data["name"]),
+		"color": slot,
+		"slot": slot,
 	}
+	_slot_of_peer[id] = slot
+	_dirty = true
 	_server_broadcast_roster()
 
 
-func _free_spawn() -> Vector2i:
-	for s in MapData.SPAWNS:
-		if not _tile_taken(s, -1):
-			return s
-	return MapData.SPAWNS[0]
+## Quita al jugador del mundo y guarda donde se quedo (su hueco sigue siendo suyo).
+func _server_remove_player(id: int) -> void:
+	_save_player_position(id)
+	_players.erase(id)
+	_slot_of_peer.erase(id)
+	_server_broadcast_roster()
+	_save_now()
+
+
+func _save_player_position(id: int) -> void:
+	if not _players.has(id) or _world.is_empty():
+		return
+	var p: Dictionary = _players[id]
+	WorldSave.set_slot_position(_world, int(p["slot"]), p["tile"], p["facing"])
+
+
+func _save_now() -> bool:
+	if _world.is_empty():
+		return false
+	for id in _players:
+		_save_player_position(id)
+	var ok := SaveStore.save_world(_world)
+	_dirty = not ok
+	saved.emit(ok)
+	return ok
+
+
+func _battle_idx_of_peer(peer: int) -> int:
+	for k in _battle_peers:
+		if int(_battle_peers[k]) == peer:
+			return int(k)
+	return -1
 
 
 func _server_broadcast_roster() -> void:
 	var r := {}
+	var slots: Array = _world["slots"]
 	for id in _players:
 		var p: Dictionary = _players[id]
-		r[id] = {"name": p["name"], "color": p["color"]}
-	_c_roster.rpc(r)
+		var slot := int(p["slot"])
+		r[id] = {"name": p["name"], "color": slot, "slot": slot, "team": (slots[slot] as Dictionary)["team"]}
+	_c_roster.rpc(r, str(_world.get("name", "")), _world.get("stats", {}))
+
+
+func _server_refuse(peer: int, message: String) -> void:
+	_c_join_refused.rpc_id(peer, message)
+	get_tree().create_timer(0.6).timeout.connect(_kick.bind(peer))
+
+
+func _kick(peer: int) -> void:
+	var mp := multiplayer.multiplayer_peer
+	if mp != null and not (mp is OfflineMultiplayerPeer) and multiplayer.get_peers().has(peer):
+		mp.disconnect_peer(peer)
+
+
+## El invitado se identifica. Aqui se decide si entra, con que personaje, y si retoma un combate.
+func _server_hello(peer: int, player_id: String, player_name: String) -> void:
+	_pending_hello.erase(peer)
+	if _players.has(peer) or _world.is_empty():
+		return
+	var pid := player_id.to_lower()
+	if not WorldSave.valid_id(pid):
+		_server_refuse(peer, "Identificador de jugador no valido.")
+		return
+	var slot := WorldSave.claim_guest_slot(_world, pid, player_name)
+	if slot < 0:
+		_server_refuse(peer, "Este mundo ya tiene otro companero. El anfitrion puede liberar su lugar desde la pantalla de Mundos.")
+		return
+	# Si el mismo jugador aun figura conectado por una conexion vieja (aun no detectada como caida), se reemplaza.
+	for other in _slot_of_peer.keys():
+		if int(_slot_of_peer[other]) == slot and other != peer:
+			_save_player_position(other)
+			_players.erase(other)
+			_slot_of_peer.erase(other)
+			_kick(other)
+	_server_add_player(peer, slot)
+	_save_now()
+	_server_resume_battle_for(peer, slot)
+
+
+func _server_resume_battle_for(peer: int, slot: int) -> void:
+	if _battle == null or _battle.over:
+		# Si el cliente creia seguir en un combate que ya termino, se le avisa.
+		_c_battle_abort.rpc_id(peer, "El combate termino mientras no estabas.")
+		return
+	if not _battle_peers.has(slot):
+		return
+	_battle_peers[slot] = peer
+	_battle_paused = false
+	_battle_deadline_ms = Time.get_ticks_msec() + int((TURN_SECONDS + 3.0) * 1000.0)
+	_c_battle_start.rpc_id(peer, {
+		"mons": _battle.public_state(),
+		"peers": _battle_peers,
+		"deadline": TURN_SECONDS,
+		"turn": _battle.turn,
+		"locked": _choices.keys(),
+		"resume": true,
+	})
+	_c_battle_resume.rpc({"deadline": TURN_SECONDS})
+	if _all_choices_in():
+		_resolve_battle_turn()
 
 
 func _physics_process(delta: float) -> void:
 	if not Net.active or not multiplayer.is_server():
 		return
+	var now := Time.get_ticks_msec()
+	for id in _pending_hello.keys():
+		if now >= int(_pending_hello[id]):
+			_pending_hello.erase(id)
+			_kick(id)
 	if _battle == null:
 		for id in _players:
 			_server_step_player(id, delta)
-	elif Time.get_ticks_msec() >= _battle_deadline_ms:
+	elif _battle_paused:
+		if now >= _pause_end_ms:
+			_abort_battle("Tu companero no volvio a tiempo. El combate se cancelo (no cuenta como derrota).")
+	elif now >= _battle_deadline_ms:
 		_battle_timeout()
+	_autosave_accum += delta
+	if _autosave_accum >= SAVE_EVERY_SEC:
+		_autosave_accum = 0.0
+		if _dirty:
+			_save_now()
 	_snap_accum += delta
 	if _snap_accum >= 1.0 / SNAPSHOT_HZ:
 		_snap_accum = 0.0
@@ -191,6 +372,7 @@ func _server_step_player(id: int, delta: float) -> void:
 		p["tile"] = dest
 		p["moving"] = false
 		p["pos"] = Vector2(dest * TILE)
+		_dirty = true
 		_check_encounter(dest)
 	var dir: Vector2i = p["input"]
 	if dir == Vector2i.ZERO:
@@ -256,9 +438,16 @@ func _check_encounter(dest: Vector2i) -> void:
 func _start_battle() -> void:
 	if _battle != null or _players.size() < 2:
 		return
-	var ids: Array = _players.keys()
-	ids.sort()
-	_battle_peers = {0: ids[0], 1: ids[1]}
+	# El combatiente 0 es el hueco 0 (anfitrion) y el 1 el hueco 1 (invitado).
+	_battle_peers = {}
+	for id in _players:
+		_battle_peers[int(_slot_of_peer[id])] = id
+	if _battle_peers.size() < 2:
+		_battle_peers = {}
+		return
+	var team: Array = PLAYER_TEAM
+	if not _world.is_empty():
+		team = [WorldSave.lead_spec(_world, 0), WorldSave.lead_spec(_world, 1)]
 	var pool: Array = BattleData.species_ids()
 	var enemies: Array = []
 	for n in 2:
@@ -267,7 +456,8 @@ func _start_battle() -> void:
 			"level": _encounter_rng.randi_range(10, 13),
 		})
 	_battle = BattleEngine.new()
-	_battle.setup(_encounter_rng.randi(), PLAYER_TEAM, enemies)
+	_battle.setup(_encounter_rng.randi(), team, enemies)
+	_battle_paused = false
 	_choices = {}
 	for id in _players:
 		var p: Dictionary = _players[id]
@@ -283,17 +473,15 @@ func _start_battle() -> void:
 func _server_receive_choice(peer: int, slot: int, target: int) -> void:
 	if _battle == null or _battle.over:
 		return
-	var idx := -1
-	for k in _battle_peers:
-		if int(_battle_peers[k]) == peer:
-			idx = int(k)
+	var idx := _battle_idx_of_peer(peer)
 	if idx < 0 or _choices.has(idx):
 		return
 	if not _battle.valid_action(idx, slot, target):
 		return
 	_choices[idx] = {"slot": slot, "target": target}
 	_c_battle_locked.rpc(idx)
-	if _all_choices_in():
+	# Con el companero desconectado la eleccion queda guardada, pero el turno no se resuelve hasta que vuelva.
+	if _all_choices_in() and not _battle_paused:
 		_resolve_battle_turn()
 
 
@@ -328,12 +516,17 @@ func _resolve_battle_turn() -> void:
 	_battle_deadline_ms = Time.get_ticks_msec() + int((TURN_SECONDS + 2.0 + events.size() * EVENT_SECONDS) * 1000.0)
 	_c_battle_update.rpc(info)
 	if is_over:
+		WorldSave.record_battle(_world, str(_battle.result) == "win")
 		_battle = null
 		_battle_peers = {}
 		_grace_steps = GRACE_STEPS
+		_dirty = true
+		_save_now()
+		_server_broadcast_roster()
 
 
 func _abort_battle(reason: String) -> void:
+	_battle_paused = false
 	_battle = null
 	_battle_peers = {}
 	_choices = {}
@@ -350,9 +543,23 @@ func _s_input(dir: Vector2i) -> void:
 	_apply_input(multiplayer.get_remote_sender_id(), dir)
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _s_hello(player_id: String, player_name: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_hello(multiplayer.get_remote_sender_id(), player_id.left(64), player_name.left(40))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_join_refused(message: String) -> void:
+	Net.leave(message)
+
+
 @rpc("authority", "call_local", "reliable")
-func _c_roster(data: Dictionary) -> void:
+func _c_roster(data: Dictionary, wname: String, stats: Dictionary) -> void:
 	roster = data
+	world_name = wname
+	world_stats = stats
 	roster_changed.emit()
 
 
@@ -404,3 +611,13 @@ func _c_battle_locked(idx: int) -> void:
 func _c_battle_abort(reason: String) -> void:
 	in_battle = false
 	battle_aborted.emit(reason)
+
+
+@rpc("authority", "call_local", "reliable")
+func _c_battle_pause(message: String, seconds: float) -> void:
+	battle_paused.emit(message, seconds)
+
+
+@rpc("authority", "call_local", "reliable")
+func _c_battle_resume(info: Dictionary) -> void:
+	battle_resumed.emit(info)

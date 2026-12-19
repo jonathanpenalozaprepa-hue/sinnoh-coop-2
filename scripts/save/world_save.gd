@@ -1,0 +1,304 @@
+class_name WorldSave
+extends RefCounted
+## Datos de un mundo guardado (logica pura: sin disco ni red, facil de probar).
+##
+## Un mundo es un Dictionary que se guarda como JSON:
+##   format, world_id, name, created, saved, revision,
+##   stats {battles, wins, losses}, slots [slot0, slot1]
+## Cada slot (0 = anfitrion, 1 = invitado):
+##   player_id, name, tile [x, y], facing [x, y], team [{species, level, nick}],
+##   battles, wins, losses
+
+const FORMAT := 1
+const MAX_TEAM := 6
+const MAX_NAME := 16
+const CODE_PREFIX := "SCW1"
+
+
+static func new_world(world_name: String) -> Dictionary:
+	var now := int(Time.get_unix_time_from_system())
+	return {
+		"format": FORMAT,
+		"world_id": new_id(),
+		"name": clean_name(world_name, "Mi mundo"),
+		"created": now,
+		"saved": now,
+		"revision": 0,
+		"stats": {"battles": 0, "wins": 0, "losses": 0},
+		"slots": [_new_slot(0), _new_slot(1)],
+	}
+
+
+static func new_id() -> String:
+	var bytes := Crypto.new().generate_random_bytes(5)
+	return bytes.hex_encode()
+
+
+static func default_team(slot: int) -> Array:
+	if slot == 0:
+		return [{"species": "brasin", "level": 12, "nick": ""}, {"species": "roncho", "level": 10, "nick": ""}]
+	return [{"species": "gotan", "level": 12, "nick": ""}, {"species": "folin", "level": 10, "nick": ""}]
+
+
+static func _new_slot(slot: int) -> Dictionary:
+	var spawn := Vector2i(3, 10)
+	if slot < MapData.SPAWNS.size():
+		spawn = MapData.SPAWNS[slot]
+	return {
+		"player_id": "",
+		"name": "Anfitrion" if slot == 0 else "Invitado",
+		"tile": [spawn.x, spawn.y],
+		"facing": [0, 1],
+		"team": default_team(slot),
+		"battles": 0,
+		"wins": 0,
+		"losses": 0,
+	}
+
+
+static func clean_name(raw: String, fallback: String) -> String:
+	var s := raw.strip_edges()
+	var out := ""
+	for i in s.length():
+		var c := s.unicode_at(i)
+		if c >= 32 and c != 127:
+			out += s[i]
+	out = out.left(MAX_NAME).strip_edges()
+	return fallback if out.is_empty() else out
+
+
+static func valid_id(id: String) -> bool:
+	if id.length() < 4 or id.length() > 32:
+		return false
+	for i in id.length():
+		var c := id.unicode_at(i)
+		var ok := (c >= 48 and c <= 57) or (c >= 97 and c <= 122)
+		if not ok:
+			return false
+	return true
+
+
+## Revisa y repara un mundo (lo carga del disco o de un codigo importado).
+## Devuelve {"ok": bool, "world": Dictionary, "error": String}. Nunca confia en el contenido:
+## cualquier valor fuera de rango se corrige o el mundo se rechaza.
+static func sanitize(raw: Variant) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return _fail("El archivo no es un mundo valido.")
+	var d: Dictionary = raw
+	if int(d.get("format", 0)) != FORMAT:
+		return _fail("Version de mundo no compatible (formato %s)." % str(d.get("format", "?")))
+	var wid := str(d.get("world_id", ""))
+	if not valid_id(wid):
+		return _fail("El identificador del mundo no es valido.")
+	var slots_raw: Variant = d.get("slots", null)
+	if typeof(slots_raw) != TYPE_ARRAY or (slots_raw as Array).size() != 2:
+		return _fail("El mundo no tiene los dos jugadores.")
+	var stats_in: Dictionary = {}
+	if typeof(d.get("stats", null)) == TYPE_DICTIONARY:
+		stats_in = d["stats"]
+	var world := {
+		"format": FORMAT,
+		"world_id": wid,
+		"name": clean_name(str(d.get("name", "")), "Mundo importado"),
+		"created": maxi(0, int(d.get("created", 0))),
+		"saved": maxi(0, int(d.get("saved", 0))),
+		"revision": maxi(0, int(d.get("revision", 0))),
+		"stats": {
+			"battles": maxi(0, int(stats_in.get("battles", 0))),
+			"wins": maxi(0, int(stats_in.get("wins", 0))),
+			"losses": maxi(0, int(stats_in.get("losses", 0))),
+		},
+		"slots": [],
+	}
+	var slots_in: Array = slots_raw
+	for i in 2:
+		world["slots"].append(_sanitize_slot(slots_in[i], i))
+	return {"ok": true, "world": world, "error": ""}
+
+
+static func _fail(msg: String) -> Dictionary:
+	return {"ok": false, "world": {}, "error": msg}
+
+
+static func _sanitize_slot(raw: Variant, slot: int) -> Dictionary:
+	var base := _new_slot(slot)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return base
+	var s: Dictionary = raw
+	var pid := str(s.get("player_id", ""))
+	base["player_id"] = pid if (pid.length() <= 64 and _printable(pid)) else ""
+	base["name"] = clean_name(str(s.get("name", "")), str(base["name"]))
+	base["tile"] = _vec2(s.get("tile", null), base["tile"])
+	base["facing"] = _vec2(s.get("facing", null), base["facing"])
+	var f: Array = base["facing"]
+	if absi(int(f[0])) + absi(int(f[1])) != 1:
+		base["facing"] = [0, 1]
+	for k in ["battles", "wins", "losses"]:
+		base[k] = maxi(0, int(s.get(k, 0)))
+	var team: Array = _sanitize_team(s.get("team", null))
+	base["team"] = team if not team.is_empty() else default_team(slot)
+	return base
+
+
+static func _printable(s: String) -> bool:
+	for i in s.length():
+		var c := s.unicode_at(i)
+		if c < 33 or c > 126:
+			return false
+	return true
+
+
+static func _vec2(raw: Variant, fallback: Array) -> Array:
+	if typeof(raw) == TYPE_ARRAY and (raw as Array).size() == 2:
+		var a: Array = raw
+		if (typeof(a[0]) == TYPE_INT or typeof(a[0]) == TYPE_FLOAT) and (typeof(a[1]) == TYPE_INT or typeof(a[1]) == TYPE_FLOAT):
+			return [int(a[0]), int(a[1])]
+	return fallback.duplicate()
+
+
+static func _sanitize_team(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	var known: Array = BattleData.species_ids()
+	for m in raw:
+		if out.size() >= MAX_TEAM:
+			break
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		var sp := str((m as Dictionary).get("species", ""))
+		if not known.has(sp):
+			continue
+		out.append({
+			"species": sp,
+			"level": clampi(int((m as Dictionary).get("level", 1)), 1, 100),
+			"nick": clean_name(str((m as Dictionary).get("nick", "")), "").left(12),
+		})
+	return out
+
+
+# ---------------------------------------------------------------- jugadores
+
+## Asigna el hueco del invitado (1) al jugador `player_id`. El hueco 0 es siempre del anfitrion.
+## Devuelve 1 si es el invitado (nuevo o el mismo de antes) o -1 si el hueco ya es de otra persona.
+static func claim_guest_slot(world: Dictionary, player_id: String, guest_name: String) -> int:
+	var slots: Array = world["slots"]
+	if str((slots[0] as Dictionary)["player_id"]) == player_id:
+		return -1   # el anfitrion no puede ser tambien el invitado
+	var s: Dictionary = slots[1]
+	var holder := str(s["player_id"])
+	if holder.is_empty():
+		s["player_id"] = player_id
+		s["name"] = clean_name(guest_name, "Invitado")
+		return 1
+	if holder == player_id:
+		s["name"] = clean_name(guest_name, str(s["name"]))
+		return 1
+	return -1
+
+
+## El anfitrion siempre ocupa el hueco 0 (en un mundo importado pasa a ser el nuevo anfitrion).
+static func claim_host_slot(world: Dictionary, player_id: String, host_name: String) -> void:
+	var slots: Array = world["slots"]
+	var s: Dictionary = slots[0]
+	s["player_id"] = player_id
+	s["name"] = clean_name(host_name, str(s["name"]))
+	# El invitado no puede ser la misma persona que el anfitrion.
+	var g: Dictionary = slots[1]
+	if str(g["player_id"]) == player_id:
+		g["player_id"] = ""
+
+
+static func release_guest_slot(world: Dictionary) -> void:
+	var slots: Array = world["slots"]
+	(slots[1] as Dictionary)["player_id"] = ""
+
+
+static func set_slot_position(world: Dictionary, slot: int, tile: Vector2i, facing: Vector2i) -> void:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	s["tile"] = [tile.x, tile.y]
+	s["facing"] = [facing.x, facing.y]
+
+
+## Casilla guardada de un hueco; si ya no es transitable (el mapa cambio) o esta ocupada, usa el punto de inicio.
+static func slot_tile(world: Dictionary, slot: int, avoid: Vector2i = Vector2i(-1, -1)) -> Vector2i:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	var t: Array = s["tile"]
+	var tile := Vector2i(int(t[0]), int(t[1]))
+	if MapData.is_walkable(tile) and tile != avoid:
+		return tile
+	for sp in MapData.SPAWNS:
+		if sp != avoid:
+			return sp
+	return MapData.SPAWNS[0]
+
+
+static func slot_facing(world: Dictionary, slot: int) -> Vector2i:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	var f: Array = s["facing"]
+	return Vector2i(int(f[0]), int(f[1]))
+
+
+## Los primeros combatientes de cada equipo, listos para BattleEngine.setup().
+static func lead_spec(world: Dictionary, slot: int) -> Dictionary:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	var team: Array = s["team"]
+	var m: Dictionary = team[0]
+	return {"species": str(m["species"]), "level": int(m["level"])}
+
+
+static func record_battle(world: Dictionary, won: bool) -> void:
+	var st: Dictionary = world["stats"]
+	st["battles"] = int(st["battles"]) + 1
+	st[("wins" if won else "losses")] = int(st["wins" if won else "losses"]) + 1
+	for s in (world["slots"] as Array):
+		var sd: Dictionary = s
+		sd["battles"] = int(sd["battles"]) + 1
+		sd[("wins" if won else "losses")] = int(sd["wins" if won else "losses"]) + 1
+
+
+# ---------------------------------------------------------------- exportar / importar
+
+## Codigo de texto: SCW1.<bytes>.<sha8>.<base64 del JSON comprimido>
+## Se copia al portapapeles; quien lo recibe lo pega en "Importar mundo".
+static func export_code(world: Dictionary) -> String:
+	var json := JSON.stringify(world)
+	var raw := json.to_utf8_buffer()
+	var packed := raw.compress(FileAccess.COMPRESSION_DEFLATE)
+	var b64 := Marshalls.raw_to_base64(packed)
+	return "%s.%d.%s.%s" % [CODE_PREFIX, raw.size(), json.sha256_text().left(8), b64]
+
+
+## Devuelve {"ok", "world", "error"}. Un codigo roto, cortado o modificado se rechaza con un mensaje claro.
+static func import_code(code: String) -> Dictionary:
+	var clean := ""
+	for i in code.length():
+		var c := code.unicode_at(i)
+		if c > 32 and c != 127:
+			clean += code[i]
+	var parts := clean.split(".", true, 3)
+	if parts.size() != 4 or parts[0] != CODE_PREFIX:
+		return _fail("Eso no parece un codigo de mundo (debe empezar por %s)." % CODE_PREFIX)
+	var size := int(parts[1])
+	if size <= 0 or size > 262144:
+		return _fail("El codigo esta danado (tamano no valido).")
+	var packed := Marshalls.base64_to_raw(parts[3])
+	if packed.is_empty():
+		return _fail("El codigo esta incompleto o danado.")
+	var raw := packed.decompress(size, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() != size:
+		return _fail("El codigo esta incompleto o danado (no se pudo descomprimir).")
+	var json := raw.get_string_from_utf8()
+	if json.sha256_text().left(8) != parts[2]:
+		return _fail("El codigo no coincide con su firma: se copio mal o fue modificado.")
+	var parsed: Variant = JSON.parse_string(json)
+	var res := sanitize(parsed)
+	if bool(res["ok"]):
+		release_ownership(res["world"])
+	return res
+
+
+## Al importar, nadie es dueno de los huecos: quien importe sera el anfitrion y el primero en unirse, el invitado.
+static func release_ownership(world: Dictionary) -> void:
+	for s in (world["slots"] as Array):
+		(s as Dictionary)["player_id"] = ""

@@ -1,4 +1,4 @@
-# Sinnoh Coop — Prototipo H1 (combate 2v2 y mundo pixel art)
+# Sinnoh Coop — Prototipo H2 (guardado, reconexión, combate 2v2 y mundo pixel art)
 
 Aldea de prueba con dos jugadores en el mismo mundo, conexión anfitrión/invitado y movimiento sincronizado, más combate cooperativo 2v2. Es el primer hito de `docs/ARQUITECTURA.md`.
 
@@ -10,8 +10,11 @@ Aldea de prueba con dos jugadores en el mismo mundo, conexión anfitrión/invita
 | Combate 2v2 cooperativo (motor en el servidor, interfaz táctil) | **Escrito, sin probar en Godot ni en móvil** (H1) |
 | Mundo en pixel art de 16 bits (aldea, río con puente, personajes de 4 direcciones) | **Escrito, sin probar en Godot ni en móvil.** La vista previa de `tools/preview_map.py` es un espejo en Python, no una captura del juego |
 | Pruebas automáticas del motor (`tests/test_battle.gd`) | Escritas; se ejecutan en la compilación en la nube (no bloquean el APK) |
-| Guardado persistente | **No existe aún** (Hito 2) |
-| Reconexión con identidad | **No existe aún** (Hito 2) |
+| Combate 2v2 y mundo pixel art (H1) | **Probado por el usuario en 2 móviles: funciona** |
+| Guardado de mundos en el móvil del anfitrión (posiciones, contadores, equipos, identidad) | **Escrito, sin probar en Godot ni en móvil** (H2) |
+| Exportar / importar un mundo (código de texto por portapapeles) | **Escrito, sin probar en Godot ni en móvil** (H2) |
+| Reconexión al mismo personaje y combate reanudable | **Escrito, sin probar en Godot ni en móvil** (H2) |
+| Pruebas automáticas del guardado (`tests/test_save.gd`) | Escritas; se ejecutan en la compilación en la nube (no bloquean el APK) |
 | Servidor dedicado / Internet sin VPN | **No existe aún** (Hito 3) |
 
 ### Qué incluye el combate de H1
@@ -20,7 +23,7 @@ Aldea de prueba con dos jugadores en el mismo mundo, conexión anfitrión/invita
 - Tipos (Llama, Marea, Brote, Común), prioridad, velocidad, golpe crítico, precisión, bonificación por tipo propio (STAB).
 - Movimientos de un objetivo, contra todos los rivales y **contra todos los demás** (daña también al aliado).
 - Solo el servidor calcula. Los clientes envían su elección y reproducen el **mismo registro de eventos**.
-- Si un jugador no elige en 45 s, el servidor elige por él. Si el compañero se desconecta, el combate se cancela.
+- Si un jugador no elige en 45 s, el servidor elige por él. Si el compañero se desconecta, el combate espera hasta 60 s a que vuelva (H2).
 - Las criaturas, tipos y movimientos son **datos originales de relleno** (`scripts/battle/battle_data.gd`), pensados para sustituirse.
 
 ### Interfaz de combate (v2)
@@ -28,6 +31,15 @@ Diseño propio, dibujado por código (sin texturas externas): fondo en perspecti
 barras de PS con color según el porcentaje, **temporizador del turno** visible, botones de movimiento con franja del color del tipo
 (muestran potencia, precisión y a quién afectan), selección de objetivo con tarjetas grandes, animaciones de ataque/golpe/debilitado,
 números flotantes de daño y pantalla de resultado. Botones de al menos 84 px de alto para uso táctil.
+
+### Guardado, mundos y reconexión (H2, v0.5)
+- **Mundos tipo Minecraft.** El anfitrión elige *Mundos (ser anfitrión)* y ve su lista: **Jugar, Exportar, Liberar compañero, Borrar**, más **Nuevo mundo** e **Importar**. Cada mundo es un archivo JSON en `user://worlds/` del móvil del anfitrión (con copia `.bak`; la escritura es atómica: archivo temporal → copia → renombrado).
+- **Qué se guarda:** posición y dirección de ambos jugadores, combates/victorias/derrotas (del mundo y de cada jugador), identidad de cada jugador y el equipo de criaturas de cada uno (el primero de cada equipo es el que combate).
+- **Cuándo se guarda:** al crear/abrir el mundo, cada 30 s si algo cambió, al terminar un combate, cuando alguien se desconecta, al pasar la app a segundo plano, al salir y con el botón **Guardar** (solo anfitrión).
+- **Identidad.** Cada dispositivo genera un identificador aleatorio (`user://identity.cfg`). El invitado se identifica al conectar; el primero en unirse ocupa el hueco 2 y solo él puede volver a entrar a ese mundo. Un tercero es rechazado con un mensaje. El anfitrión puede **liberar** el hueco desde la pantalla de Mundos.
+- **Exportar / importar.** El código (`SCW1.…`) se copia al portapapeles; quien lo reciba lo pega en *Importar*. Lleva todo el mundo, **sin identidades**: quien importa pasa a ser el anfitrión (jugador 1) y el primero en unirse será el invitado. Un código cortado o modificado se rechaza (firma SHA-256 y tamaño). **Limitación:** Godot 4.3 no trae selector de archivos nativo ni menú de compartir en Android sin plugins, por eso la exportación es un código de texto y no un archivo.
+- **Reconexión.** Si el invitado pierde la conexión, la app reintenta cada 3 s durante ~90 s y le devuelve su personaje y su sitio. Si había combate, **se congela hasta 60 s** esperando al compañero (sin contar derrota) y se reanuda en el mismo turno. Si el que se cae es el **anfitrión**, el combate en curso se pierde (el servidor es su móvil), pero el mundo y las posiciones quedan guardados.
+- Ambos móviles deben tener **la misma versión del APK** (las llamadas de red cambiaron).
 
 ### Mundo en pixel art (v0.4)
 Estética de RPG clásico de 16 bits (inspirada en el género, con **arte 100 % original**: ningún sprite ni diseño copiado de otros juegos).

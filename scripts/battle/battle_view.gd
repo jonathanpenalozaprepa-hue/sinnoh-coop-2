@@ -23,6 +23,13 @@ var _over := false
 var _pending_slot := -1
 var _time_left := 0.0
 var _counting := false
+var _resume := false             # true si el jugador vuelve a un combate ya empezado (reconexion)
+var _locked: Array = []          # combatientes que ya habian elegido cuando se reanudo
+var _paused := false
+var _pause_left := 0.0
+var _pause_layer: Control
+var _pause_label: Label
+var _pause_text := ""
 
 var _arena: Control
 var _msg: Label
@@ -39,6 +46,9 @@ func setup(info: Dictionary, my_idx: int) -> void:
 	_mons = info["mons"]
 	_my_idx = my_idx
 	_deadline_total = float(info["deadline"])
+	_turn = int(info.get("turn", 1))
+	_resume = bool(info.get("resume", false))
+	_locked = info.get("locked", [])
 	_hp = []
 	for m in _mons:
 		_hp.append(int(m["hp"]))
@@ -105,11 +115,74 @@ func _ready() -> void:
 	stack.add_child(_continue_btn)
 
 	Game.battle_locked.connect(_on_locked)
+	Game.battle_paused.connect(on_pause)
+	Game.battle_resumed.connect(on_resume)
+	_build_pause_layer()
 
-	_say("¡Aparecen %s y %s!" % [_mons[2]["name"], _mons[3]["name"]])
-	_begin_choice(_deadline_total)
 	call_deferred("_layout_arena")
-	_play_intro()
+	if _resume:
+		# Reconexion: sin presentacion; se muestra el estado actual y se sigue por donde iba.
+		for i in 4:
+			if int(_hp[i]) <= 0:
+				_set_hp(i, 0, false)
+		_say("¡Volviste al combate!")
+		_begin_choice(_deadline_total)
+		if _locked.has(_my_idx) and int(_hp[_my_idx]) > 0:
+			_chosen = true
+			_counting = false
+			_clear_menu()
+			_timer_bar.visible = false
+			_timer_label.text = ""
+			_prompt.text = "Tu eleccion ya estaba enviada.\nEsperando al companero…"
+	else:
+		_say("¡Aparecen %s y %s!" % [_mons[2]["name"], _mons[3]["name"]])
+		_begin_choice(_deadline_total)
+		_play_intro()
+
+
+func _build_pause_layer() -> void:
+	_pause_layer = ColorRect.new()
+	(_pause_layer as ColorRect).color = Color(0.03, 0.05, 0.12, 0.72)
+	_pause_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(center)
+	_pause_label = Label.new()
+	_pause_label.add_theme_font_size_override("font_size", 30)
+	_pause_label.add_theme_color_override("font_color", BattleUi.TEXT_LIGHT)
+	_pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	center.add_child(BattleUi.window(_pause_label, BattleUi.NAVY, BattleUi.AMBER, 22))
+
+
+## El companero perdio la conexion: el combate se congela hasta que vuelva (o hasta que se agote la espera).
+func on_pause(message: String, seconds: float) -> void:
+	if _over:
+		return
+	_paused = true
+	_pause_left = seconds
+	_counting = false
+	_pause_text = message
+	_pause_layer.visible = true
+	_refresh_pause_label()
+
+
+## El companero volvio: se reinicia el tiempo del turno.
+func on_resume(info: Dictionary) -> void:
+	_paused = false
+	_pause_layer.visible = false
+	if _over or _busy or _chosen or int(_hp[_my_idx]) <= 0:
+		return
+	_deadline_total = float(info.get("deadline", _deadline_total))
+	_time_left = _deadline_total
+	_counting = true
+	_timer_bar.visible = true
+
+
+func _refresh_pause_label() -> void:
+	_pause_label.text = "%s\n(%d s)" % [_pause_text, maxi(0, ceili(_pause_left))]
 
 
 func _tag_text(i: int) -> String:
@@ -208,6 +281,9 @@ func on_update(info: Dictionary) -> void:
 
 
 func on_abort(reason: String) -> void:
+	_paused = false
+	if _pause_layer != null:
+		_pause_layer.visible = false
 	_queue.clear()
 	_over = true
 	_counting = false
@@ -427,7 +503,10 @@ func _submit(slot: int, target: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if _counting and not _busy and not _chosen and not _over:
+	if _paused and not _over:
+		_pause_left -= delta
+		_refresh_pause_label()
+	if _counting and not _busy and not _chosen and not _over and not _paused:
 		_time_left -= delta
 		_timer_bar.ratio = clampf(_time_left / maxf(1.0, _deadline_total), 0.0, 1.0)
 		_timer_label.text = "%d s" % maxi(0, ceili(_time_left))

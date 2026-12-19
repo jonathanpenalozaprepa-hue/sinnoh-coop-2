@@ -1,6 +1,6 @@
 # Sinnoh Coop — Arquitectura técnica (Fase 1)
 
-Estado del documento: v0.4 · 2026-12-17 (H0 verificado en 2 móviles; combate H1 y mundo en pixel art escritos, pendientes de probar)
+Estado del documento: v0.5 · 2026-12-18 (H0 y H1 verificados en 2 móviles; guardado, exportación y reconexión H2 escritos, pendientes de probar)
 Alcance: decisiones técnicas, riesgos y plan por hitos. El código que lo acompaña cubre **solo** los pasos 1–3 del plan (mapa de prueba, conexión de dos dispositivos, personajes visibles y sincronizados).
 
 ---
@@ -95,12 +95,15 @@ Aviso de alcance: un motor de combate fiel a las mecánicas modernas es, por sí
 
 ## 6. Guardado y persistencia
 
-- **Datos de la partida compartida** (progreso de historia, banderas de eventos, posiciones): propiedad del servidor.
-- **Datos por jugador** (equipo, inventario, PC): también en el servidor, identificados por un ID de jugador persistente; el cliente conserva una copia de caché para mostrar menús sin esperar a la red.
-- Formato: JSON atómico (escribir a archivo temporal y renombrar) en el Hito 2; SQLite si el volumen lo justifica.
-- Con servidor dedicado, el guardado automático ocurre en el servidor aunque un móvil se apague.
+**Implementado en H2 (v0.5, sin probar en dispositivo):**
+- `scripts/save/world_save.gd` (`WorldSave`): formato del mundo (JSON, `format = 1`), validación y reparación (`sanitize`: nada del disco ni de un código importado se acepta sin revisar), huecos de jugador, posiciones, contadores y el **código de exportación** (`SCW1.<bytes>.<sha8>.<base64 de JSON comprimido con deflate>`).
+- `scripts/save/save_store.gd` (`SaveStore`): `user://worlds/<id>.json`, escritura atómica con `.tmp`, copia `.bak` y recuperación automática si el principal está dañado. Los identificadores solo admiten `[a-z0-9]{4,32}` (sin rutas).
+- `scripts/save/player_identity.gd` (`PlayerIdentity`): identificador aleatorio del dispositivo y nombre.
+- `Game` (servidor): el mundo vive en el anfitrión. Tras conectar, el cliente envía `_s_hello(player_id, nombre)`; el servidor asigna hueco (0 = anfitrión, 1 = invitado), restaura posición, rechaza intrusos (`_c_join_refused`) y expulsa a quien no se identifique en 6 s. `Net.MAX_CLIENTS = 2` permite que el invitado reconecte mientras la conexión vieja aún no se detectó como caída; el saludo reemplaza la conexión vieja.
+- **Reconexión:** `Net` reintenta cada 3 s hasta 30 veces. En combate, `_on_peer_disconnected` ya no cancela: congela el turno (`_battle_paused`, 60 s) y avisa (`_c_battle_pause`). Al volver, `_c_battle_start` con `resume = true` reconstruye la vista desde el estado del servidor (PS, turno, elecciones ya enviadas) y `_c_battle_resume` reinicia el reloj.
+- **Límite conocido:** el estado del combate vive en la memoria del servidor; si el anfitrión cierra la app durante un combate, ese combate no se puede reanudar.
 
----
+**Previsto (H3):** servidor dedicado (el mundo viviría en el servidor), cuentas y copia en la nube.
 
 ## 7. Riesgos principales
 
@@ -191,3 +194,5 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 - `PixelUi` da estilo de ventana (9 porciones) al HUD; `TouchControls` se recolorea a juego.
 - Sin protocolo nuevo: el cambio es solo visual (cliente). Pruebas en `tests/test_world_art.gd`. Sin ejecutar aún en Godot ni en móvil.
 
+
+**v0.5 (H2, guardado y reconexión).** Nuevos `scripts/save/*`, pantalla de Mundos en `menu.gd`, saludo de identidad y combate reanudable en `Game`, reintentos en `Net`, `BattleView` con modo reanudación y capa de pausa, HUD del mundo con nombre/estadísticas, botón Equipo, botón Guardar, aviso de reconexión. `tests/test_save.gd` (CI). **Nada de esto se ha ejecutado en Godot por quien lo escribió**: la primera ejecución real es la compilación en la nube y la prueba en los móviles.

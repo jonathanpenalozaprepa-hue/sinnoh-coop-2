@@ -5,14 +5,24 @@ extends Node
 signal session_started(is_host: bool)
 signal session_failed(reason: String)
 signal session_ended(reason: String)
+signal reconnecting(attempt: int, max_attempts: int)   # el invitado perdio la conexion y esta reintentando
+signal reconnected                                      # el reintento tuvo exito (el mundo sigue abierto)
 
 const DEFAULT_PORT := 7777
-const MAX_CLIENTS := 1            # 1 anfitrion + 1 invitado = 2 jugadores
+# 1 invitado + 1 hueco extra para su reconexion mientras el servidor aun no detecta la caida de la conexion vieja.
+# Game rechaza (en el saludo) a cualquiera que no sea el companero de este mundo.
+const MAX_CLIENTS := 2
 const JOIN_TIMEOUT_SEC := 8.0
+const RETRY_EVERY_SEC := 3.0
+const MAX_RETRIES := 30           # unos 90 s
 
 var active := false               # true cuando hay una sesion establecida
 var is_host := false
 var _joining := false
+var _reconnecting := false
+var _retry_token := 0
+var last_address := ""
+var last_port := DEFAULT_PORT
 
 
 func _ready() -> void:
@@ -41,6 +51,9 @@ func join(address: String, port: int = DEFAULT_PORT) -> void:
 		session_failed.emit("Escribe la IP del anfitrion.")
 		return
 	_close_peer()
+	_reconnecting = false
+	last_address = address
+	last_port = port
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
@@ -52,6 +65,8 @@ func join(address: String, port: int = DEFAULT_PORT) -> void:
 
 
 func leave(reason: String = "") -> void:
+	_reconnecting = false
+	_retry_token += 1
 	_close_peer()
 	session_ended.emit(reason)
 
@@ -98,12 +113,50 @@ func _on_connected_to_server() -> void:
 	_joining = false
 	active = true
 	is_host = false
-	session_started.emit(false)
+	if _reconnecting:
+		_reconnecting = false
+		_retry_token += 1
+		reconnected.emit()
+	else:
+		session_started.emit(false)
 
 
 func _on_connection_failed() -> void:
+	if _reconnecting:
+		return   # el temporizador de reintentos se encarga
 	_fail.call_deferred("No se pudo conectar con el anfitrion.")
 
 
 func _on_server_disconnected() -> void:
-	leave.call_deferred("Se perdio la conexion con el anfitrion.")
+	if is_host or last_address.is_empty():
+		leave.call_deferred("Se perdio la conexion con el anfitrion.")
+		return
+	_start_reconnect.call_deferred()
+
+
+## El invitado no abandona el mundo al perder la señal: reintenta durante ~90 s.
+func _start_reconnect() -> void:
+	if _reconnecting:
+		return
+	_reconnecting = true
+	active = false
+	_retry_token += 1
+	_try_reconnect(0, _retry_token)
+
+
+func _try_reconnect(attempt: int, token: int) -> void:
+	if not _reconnecting or token != _retry_token:
+		return
+	if attempt >= MAX_RETRIES:
+		leave("No se pudo volver con el anfitrion. Tu progreso esta guardado en su dispositivo.")
+		return
+	var p := multiplayer.multiplayer_peer
+	if p != null and not (p is OfflineMultiplayerPeer):
+		p.close()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(last_address, last_port)
+	if err == OK:
+		multiplayer.multiplayer_peer = peer
+		_joining = true
+	reconnecting.emit(attempt + 1, MAX_RETRIES)
+	get_tree().create_timer(RETRY_EVERY_SEC).timeout.connect(_try_reconnect.bind(attempt + 1, token))
