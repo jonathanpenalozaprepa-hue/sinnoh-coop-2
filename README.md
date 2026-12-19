@@ -41,11 +41,19 @@ números flotantes de daño y pantalla de resultado. Botones de al menos 84 px d
 - **Reconexión.** Si el invitado pierde la conexión, la app reintenta cada 3 s durante ~90 s y le devuelve su personaje y su sitio. Si había combate, **se congela hasta 60 s** esperando al compañero (sin contar derrota) y se reanuda en el mismo turno. Si el que se cae es el **anfitrión**, el combate en curso se pierde (el servidor es su móvil), pero el mundo y las posiciones quedan guardados.
 - Ambos móviles deben tener **la misma versión del APK** (las llamadas de red cambiaron).
 
+### Pueblo Brisa e interiores (v0.6, H4 parte 1) — SIN PROBAR en móviles
+- **Pueblo Brisa** (40x26, original) con 4 casas que **se pueden entrar** (casa del anfitrión, casa del invitado, laboratorio del Prof. Almendra y casa de la Abuela Rosa), estanque, hierba alta al sureste y una puerta de la Ruta 1 **cerrada por obras** (la ruta viene en el siguiente paso).
+- **Cada jugador tiene su propio mapa:** uno puede estar dentro de una casa y el otro fuera. Las puertas se cruzan caminando sobre ellas; si el compañero ocupa justo la casilla de llegada, se usa una vecina. El mapa de cada jugador se guarda en el mundo (los guardados anteriores abren en el pueblo).
+- **Botón A** (o Enter/Espacio en PC): lee el cartel o habla con el personaje que tienes delante. El **servidor decide** y manda el texto; el cuadro de diálogo avanza tocando la pantalla. Los textos admiten `{jugador}`, `{companero}`, `{anfitrion}` e `{invitado}`.
+- **NPC** (bloquean el paso, se giran hacia ti) y **carteles** definidos en el propio mapa.
+- **Mapas en formato Tiled:** `maps/*.json` (abribles en Tiled 1.10+; capa `terreno` con la `leyenda` y capa `objetos` con puertas, NPC, carteles e inicios). El juego los lee tal cual. Detalles en `tools/gen_maps.py`. **No se ha abierto ningún mapa en Tiled todavía** (no hay Tiled en mi entorno): el formato sigue la especificación pero no está verificado con el programa.
+- Una comprobación nueva en CI detiene la compilación del APK si algún script no compila.
+
 ### Mundo en pixel art (v0.4)
 Estética de RPG clásico de 16 bits (inspirada en el género, con **arte 100 % original**: ningún sprite ni diseño copiado de otros juegos).
 - **Mapa** de 32x20 casillas: aldea con dos casas, caminos de tierra, río con orillas de arena y puente, tres manchas de hierba alta, árboles, arbustos, vallas, flores, un cartel y un borde de bosque.
 - **Casillas de 16x16 texels** dibujadas al doble de tamaño (32 px de mundo). La cámara usa zoom 2 y se ajusta a la rejilla de texels, así que se ve nítido sin tembleques.
-- **Autotiling de 47 piezas**: las orillas, los bordes del camino, del bosque y de la hierba alta se eligen solos según los vecinos. Para cambiar el mapa basta con editar `tools/gen_map.py` (o `MapData.ROWS`).
+- **Autotiling de 47 piezas**: las orillas, los bordes del camino, del bosque y de la hierba alta se eligen solos según los vecinos. Los mapas ahora son archivos de Tiled (ver «Pueblo Brisa e interiores»).
 - **Capas**: suelo → agua animada → decorado → hierba alta animada → jugadores → copas de los árboles (los jugadores pasan por detrás de ellas). En hierba alta las hojas tapan los pies.
 - **Personajes** de 16x24 texels con 4 direcciones y ciclo de paso: gorra roja para el anfitrión, gorra azul para el invitado. Mariposas decorativas (solo locales).
 - **HUD** con ventanas azul marino y marco ámbar (9 porciones), cruceta táctil a juego y una viñeta suave.
@@ -55,8 +63,7 @@ Todo el arte se **genera con código** (Python, sin instalar nada):
 
 ```
 python3 tools/gen_art.py       # regenera assets/*.png y scripts/world/tile_art.gd
-python3 tools/gen_map.py       # valida el mapa y reescribe scripts/map_data.gd
-python3 tools/preview_map.py   # vista previa en PNG (build_preview/), sin abrir Godot
+python3 tools/gen_maps.py      # valida y escribe los mapas de Tiled en maps/ (¡sobrescribe ediciones hechas en Tiled!)
 ```
 Prueba automática: `godot --headless --path . -s tests/test_world_art.gd` (se ejecuta en la compilación en la nube).
 
@@ -128,7 +135,10 @@ project.godot
 scenes/main.tscn          Escena raíz (solo carga main.gd)
 scripts/net.gd            Autoload "Net": crear / unirse / salir (ENet)
 scripts/game.gd           Autoload "Game": simulación del servidor + todas las RPC
-scripts/map_data.gd       Mapa de la aldea y colisiones (generado por tools/gen_map.py)
+scripts/map_data.gd       Registro de mapas (carga maps/*.json de Tiled)
+scripts/maps/map_def.gd   Un mapa cargado: casillas, puertas, carteles, NPC
+scripts/dialog_box.gd     Cuadro de diálogo
+maps/                     Mapas en formato Tiled (.json) + leyenda.png
 scripts/main.gd           Alterna menú y mundo
 scripts/menu.gd           Menú anfitrión / invitado
 scripts/world.gd          Vista, cámara, capas, HUD, lectura de entrada

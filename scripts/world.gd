@@ -18,26 +18,29 @@ var _reconnect_label: Label
 var _toast: Label
 var _team_panel: PanelContainer
 var _team_label: Label
+var _map: MapDef = null
+var _map_idx := -1
+var _map_view: MapView = null
+var _butterflies: Butterflies = null
+var _npc_views: Array = []          # PlayerView de los NPC del mapa actual (mismo orden que MapDef.npcs)
+var _view_map: Dictionary = {}      # peer_id -> indice del mapa donde esta
+var _dialog: DialogBox
+var _dialog_npc := -1
+var _fade: ColorRect
+var _banner: Label
 
 
 func _ready() -> void:
-	add_child(MapView.new())
-
 	# Capas (z_index): mapa 0 < jugadores 1 < copas de los arboles 2 < mariposas 3
+	# El mapa se crea en _enter_map en cuanto el servidor dice en que mapa estoy.
 	_players_root = Node2D.new()
 	_players_root.z_index = 1
 	_players_root.y_sort_enabled = true
 	_players_root.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_players_root)
 
-	add_child(Butterflies.new())
-
 	_camera = Camera2D.new()
 	_camera.zoom = Vector2(2, 2)
-	_camera.limit_left = 0
-	_camera.limit_top = 0
-	_camera.limit_right = MapData.width() * MapData.TILE
-	_camera.limit_bottom = MapData.height() * MapData.TILE
 	add_child(_camera)
 	_camera.make_current()
 
@@ -50,6 +53,7 @@ func _ready() -> void:
 	Game.battle_updated.connect(_on_battle_updated)
 	Game.battle_aborted.connect(_on_battle_aborted)
 	Game.saved.connect(_on_saved)
+	Game.dialog_received.connect(_on_dialog)
 	Net.reconnecting.connect(_on_reconnecting)
 	Net.reconnected.connect(_on_reconnected)
 	_sync_roster()
@@ -169,6 +173,40 @@ func _build_hud() -> void:
 	_touch = TouchControls.new()
 	root.add_child(_touch)
 
+	var a_btn := Button.new()
+	a_btn.text = "A"
+	PixelUi.style_button(a_btn, 44)
+	a_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	a_btn.offset_left = -216
+	a_btn.offset_right = -56
+	a_btn.offset_top = -216
+	a_btn.offset_bottom = -56
+	a_btn.pressed.connect(_on_a_pressed)
+	root.add_child(a_btn)
+
+	_banner = Label.new()
+	_banner.add_theme_font_size_override("font_size", 34)
+	_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+	_banner.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.20))
+	_banner.add_theme_constant_override("outline_size", 8)
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner.offset_top = 96
+	_banner.modulate.a = 0.0
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_banner)
+
+	_dialog = DialogBox.new()
+	_dialog.closed.connect(_on_dialog_closed)
+	root.add_child(_dialog)
+
+	_fade = ColorRect.new()
+	_fade.color = Color(0.03, 0.04, 0.08)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.modulate.a = 0.0
+	root.add_child(_fade)
+
 	_build_reconnect_layer(root)
 
 
@@ -259,11 +297,123 @@ func _sync_roster() -> void:
 
 
 func _on_snapshot(snap: Dictionary) -> void:
+	var me := multiplayer.get_unique_id()
+	if snap.has(me):
+		var mine: Array = snap[me]
+		if mine.size() > 5 and int(mine[5]) != _map_idx:
+			_enter_map(int(mine[5]))
 	for id in snap:
-		if _views.has(id):
-			var d: Array = snap[id]
-			var v: PlayerView = _views[id]
-			v.apply_state(Vector2(d[0], d[1]), Vector2i(int(d[2]), int(d[3])), bool(d[4]))
+		if not _views.has(id):
+			continue
+		var d: Array = snap[id]
+		var v: PlayerView = _views[id]
+		var idx := int(d[5]) if d.size() > 5 else 0
+		if int(_view_map.get(id, -2)) != idx:
+			# cambio de mapa (puerta): se coloca de golpe, sin deslizarse
+			_view_map[id] = idx
+			v.map = MapData.get_map(MapData.id_at(idx))
+			v.teleport(Vector2(d[0], d[1]))
+		v.visible = idx == _map_idx
+		v.apply_state(Vector2(d[0], d[1]), Vector2i(int(d[2]), int(d[3])), bool(d[4]))
+
+
+## Cada jugador ve solo su mapa: aqui se cambia el dibujo, los NPC y la decoracion.
+func _enter_map(idx: int) -> void:
+	var first := _map == null
+	_map_idx = idx
+	_map = MapData.get_map(MapData.id_at(idx))
+	if _map == null:
+		return
+	if is_instance_valid(_map_view):
+		remove_child(_map_view)
+		_map_view.queue_free()
+	_map_view = MapView.new()
+	_map_view.map = _map
+	add_child(_map_view)
+	move_child(_map_view, 0)
+	if is_instance_valid(_butterflies):
+		remove_child(_butterflies)
+		_butterflies.queue_free()
+		_butterflies = null
+	if _map.kind == "exterior":
+		_butterflies = Butterflies.new()
+		_butterflies.map = _map
+		add_child(_butterflies)
+	for v in _npc_views:
+		if is_instance_valid(v):
+			_players_root.remove_child(v)
+			(v as Node).queue_free()
+	_npc_views = []
+	for n in _map.npcs:
+		var nd: Dictionary = n
+		var tile: Vector2i = nd["tile"]
+		var nv := PlayerView.new()
+		nv.setup_npc(str(nd["name"]), int(nd["sprite"]))
+		nv.map = _map
+		_players_root.add_child(nv)
+		nv.apply_state(Vector2(tile * MapData.TILE), nd["facing"], false)
+		_npc_views.append(nv)
+	_dialog_npc = -1
+	if is_instance_valid(_dialog):
+		_dialog.close()
+	if not first:
+		_fade.modulate.a = 1.0
+		var tw := _fade.create_tween()
+		tw.tween_property(_fade, "modulate:a", 0.0, 0.30)
+	_show_banner(MapDef.fill_text(_map.display_name, _slot_names()))
+
+
+func _slot_names() -> Dictionary:
+	var names := {"anfitrion": "Anfitrion", "invitado": "Invitado"}
+	for id in Game.roster:
+		var info: Dictionary = Game.roster[id]
+		if int(info.get("slot", -1)) == 0:
+			names["anfitrion"] = str(info["name"])
+		elif int(info.get("slot", -1)) == 1:
+			names["invitado"] = str(info["name"])
+	return names
+
+
+func _show_banner(text: String) -> void:
+	_banner.text = text
+	_banner.modulate.a = 1.0
+	var tw := _banner.create_tween()
+	tw.tween_interval(1.6)
+	tw.tween_property(_banner, "modulate:a", 0.0, 0.7)
+
+
+# ---------------------------------------------------------------- interaccion
+
+func _on_a_pressed() -> void:
+	if is_instance_valid(_battle_view):
+		return
+	if _dialog.is_open():
+		_dialog.advance()
+	else:
+		Game.request_interact()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept") and not event.is_echo():
+		_on_a_pressed()
+		get_viewport().set_input_as_handled()
+
+
+func _on_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
+	if is_instance_valid(_battle_view) or _dialog.is_open():
+		return
+	_touch.reset()
+	if npc_index >= 0 and npc_index < _npc_views.size() and face != Vector2i.ZERO:
+		(_npc_views[npc_index] as PlayerView).set_facing(face)
+		_dialog_npc = npc_index
+	_dialog.open(speaker, text)
+
+
+func _on_dialog_closed() -> void:
+	if _dialog_npc >= 0 and _dialog_npc < _npc_views.size() and _map != null:
+		var nd: Dictionary = _map.npcs[_dialog_npc]
+		(_npc_views[_dialog_npc] as PlayerView).set_facing(nd["facing"])
+	_dialog_npc = -1
 
 
 func _update_status() -> void:
@@ -320,17 +470,29 @@ func _process(_delta: float) -> void:
 	if _sent_for_id != my_id and _views.has(my_id):
 		_sent_for_id = my_id
 		_last_dir = Vector2i(99, 99)
-	var dir := Vector2i.ZERO if is_instance_valid(_battle_view) else _read_direction()
+	var blocked := is_instance_valid(_battle_view) or _dialog.is_open()
+	var dir := Vector2i.ZERO if blocked else _read_direction()
 	if dir != _last_dir:
 		_last_dir = dir
 		Game.send_input(dir)
 
 	var me := multiplayer.get_unique_id()
-	if _views.has(me):
+	if _views.has(me) and _map != null:
 		var v: PlayerView = _views[me]
-		# la camara se ajusta a la rejilla de texels (2 px de mundo) para que el pixel art no tiemble
 		var focus: Vector2 = v.position + Vector2(MapData.TILE, MapData.TILE) * 0.5
-		_camera.position = (focus / 2.0).round() * 2.0
+		_camera.position = _camera_target(focus)
+
+
+## La camara sigue al jugador sin salirse del mapa; si el mapa es mas pequeno que la pantalla, lo centra.
+## Se ajusta a la rejilla de texels (2 px de mundo) para que el pixel art no tiemble.
+func _camera_target(focus: Vector2) -> Vector2:
+	var view := get_viewport_rect().size / _camera.zoom
+	var half := view * 0.5
+	var map_px := Vector2(_map.width(), _map.height()) * float(MapData.TILE)
+	var pos := Vector2.ZERO
+	pos.x = map_px.x * 0.5 if map_px.x <= view.x else clampf(focus.x, half.x, map_px.x - half.x)
+	pos.y = map_px.y * 0.5 if map_px.y <= view.y else clampf(focus.y, half.y, map_px.y - half.y)
+	return (pos / 2.0).round() * 2.0
 
 
 func _read_direction() -> Vector2i:

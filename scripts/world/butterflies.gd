@@ -11,6 +11,9 @@ var _rng := RandomNumberGenerator.new()
 var _pos := PackedVector2Array()
 var _vel := PackedVector2Array()
 var _timer := PackedFloat32Array()
+## Mapa sobre el que vuelan (si no se asigna, el del pueblo).
+var map: MapDef = null
+
 var _min := Vector2.ZERO
 var _max := Vector2.ZERO
 
@@ -19,9 +22,11 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 3
 	_rng.randomize()
+	if map == null:
+		map = MapData.get_map(MapData.DEFAULT_MAP)
 	var ts := float(MapData.TILE)
 	_min = Vector2(2.0, 2.0) * ts
-	_max = Vector2(float(MapData.width() - 2), float(MapData.height() - 2)) * ts
+	_max = Vector2(float(map.width() - 2), float(map.height() - 2)) * ts
 	for i in COUNT:
 		_pos.append(Vector2(_rng.randf_range(_min.x, _max.x), _rng.randf_range(_min.y, _max.y)))
 		_vel.append(Vector2.ZERO)

@@ -10,6 +10,7 @@ const FRAME_H := 24
 const WALK_MS := 140
 const FEET_ROWS := 7               # filas de la hierba que tapa los pies
 const SHEETS := ["res://assets/char_host.png", "res://assets/char_guest.png"]
+const NPC_SHEETS := ["res://assets/char_npc_0.png", "res://assets/char_npc_1.png", "res://assets/char_npc_2.png", "res://assets/char_npc_3.png"]
 const WALK_CYCLE := [1, 0, 2, 0]   # columnas de la hoja: 0 quieto, 1 paso A, 2 paso B
 
 var peer_id := 0
@@ -17,6 +18,8 @@ var label_text := ""
 var body_color := Color.WHITE
 var is_local := false
 var skin := 0
+## Mapa en el que esta (para saber si pisa hierba alta). Lo asigna World.
+var map: MapDef = null
 
 var _tex: Texture2D = null
 var _vis := Vector2.ZERO           # posicion suave (sin redondear)
@@ -40,6 +43,29 @@ func setup(id: int, label: String, color: Color, local: bool, skin_index: int = 
 	skin = skin_index
 	var path: String = SHEETS[skin_index % SHEETS.size()]
 	_tex = load(path) as Texture2D
+	queue_redraw()
+
+
+## Personaje no jugador: se queda quieto y mira hacia donde diga el mapa.
+func setup_npc(label: String, sprite_index: int) -> void:
+	peer_id = 0
+	label_text = label
+	is_local = false
+	_tex = load(str(NPC_SHEETS[clampi(sprite_index, 0, NPC_SHEETS.size() - 1)])) as Texture2D
+	queue_redraw()
+
+
+## Cambia de sitio de golpe, sin deslizarse (puertas).
+func teleport(pos: Vector2) -> void:
+	_vis = pos
+	_target = pos
+	position = pos
+	_has_state = true
+	queue_redraw()
+
+
+func set_facing(f: Vector2i) -> void:
+	_facing = f
 	queue_redraw()
 
 
@@ -117,7 +143,7 @@ func _draw() -> void:
 ## Cuando se camina por hierba alta, las hojas tapan los pies.
 func _draw_grass_feet(ts: float, ms: int) -> void:
 	var tile := Vector2i((position + Vector2(ts, ts) * 0.5) / ts)
-	if MapData.tile_at(tile) != ",":
+	if map == null or map.tile_at(tile) != ",":
 		return
 	var atlas := TileArt.texture()
 	if atlas == null:

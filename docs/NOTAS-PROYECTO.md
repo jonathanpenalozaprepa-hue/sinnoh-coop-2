@@ -1,6 +1,6 @@
 # NOTAS DEL PROYECTO: Sinnoh Coop
 Fangame de Pokémon ambientado en Sinnoh, solo Android, con cooperativo online real para 2 jugadores.
-Versión de estas notas: **19 dic 2026 · estado: H2 (guardado y reconexión) escrito, pendiente de probar en móviles.**
+Versión de estas notas: **19 dic 2026 · estado: H2 (guardado) PROBADO y funciona; H4 parte 1 (Pueblo Brisa, interiores, NPC, carteles) escrito y probado con Godot headless, pendiente de probar en móviles.**
 
 > **Para el chat nuevo:** lee este archivo completo. Si el usuario adjunta `sinnoh-coop-H2-guardado.zip`, ese ZIP es el proyecto actual (acumulativo, trae todo). Antes de programar, confirma con el usuario cuál es el siguiente paso (sección 9). No empieces de cero ni rehagas lo que ya funciona.
 
@@ -60,7 +60,7 @@ scripts/
   main.gd        alterna Menu <-> World según la sesión
   menu.gd        menú principal + pantalla de Mundos (nuevo/jugar/exportar/importar/liberar/borrar)
   world.gd       vista del mundo, HUD (estado, Salir, Combate de prueba, Equipo, Guardar, aviso de reconexión)
-  map_data.gd    mapa de la aldea (GENERADO por tools/gen_map.py)
+  map_data.gd    registro de mapas; maps/*.json = mapas de Tiled (generados por tools/gen_maps.py); scripts/maps/map_def.gd; dialog_box.gd
   map_view.gd, player_view.gd, touch_controls.gd
   world/         map_layer, pixel_ui, butterflies, tile_art (GENERADO por tools/gen_art.py)
   battle/        battle_data (criaturas/movimientos de relleno), battle_engine (servidor), battle_view
@@ -68,14 +68,14 @@ scripts/
   save/          world_save (datos, validación, huecos, exportar/importar), save_store (disco), player_identity
 tests/           test_battle, test_battle_view, test_world_art, test_save
                  (godot --headless --path . -s tests/<archivo>.gd)
-tools/           generadores de arte en Python (pixlib, art_*, gen_art, gen_map, preview_map)
+tools/           generadores de arte en Python (pixlib, art_*, gen_art, gen_maps)
 assets/          PNG generados (world_tiles, char_host, char_guest, ui_window, vignette)
 ```
-**No editar a mano** `scripts/map_data.gd`, `scripts/world/tile_art.gd` ni los PNG: se regeneran con `python3 tools/gen_map.py` y `python3 tools/gen_art.py`.
+**No editar a mano** `scripts/world/tile_art.gd` ni los PNG (se regeneran con `python3 tools/gen_art.py`). Los mapas `maps/*.json` salen de `python3 tools/gen_maps.py`; si el usuario los edita en Tiled, NO volver a ejecutar el script (sobrescribe).
 
 ## 6. Cómo funciona lo ya hecho (lo mínimo para no romperlo)
 - **Movimiento:** el servidor simula casillas (0,20 s por paso), valida y envía instantáneas a 20 Hz; el cliente solo pinta. Sin predicción local todavía (se nota algo "pegajoso" con latencia; previsto en H3).
-- **Mapa de prueba:** aldea de 32×20 casillas, pixel art de 16 bits original (autotile de 47 piezas, agua y hierba animadas, copas de árboles por encima). `MapData` expone `TILE`, `SPAWNS`, `width()`, `height()`, `tile_at()`, `is_walkable()`.
+- **Mapas (v0.6):** Pueblo Brisa (40×26) + 4 interiores, formato Tiled; `MapData.get_map(id)` devuelve un `MapDef` (`tile_at`, `is_walkable`, `doors`, `signs`, `npcs`, `spawns`). Cada jugador en su propio mapa; botón A con diálogos del servidor. Pixel art de 16 bits original (autotile de 47 piezas).
 - **Combate 2v2 (probado, funciona):** `BattleEngine` corre solo en el servidor. Combatientes 0 y 1 = jugadores (hueco 0 anfitrión, hueco 1 invitado); 2 y 3 = rivales. Se dispara al pisar hierba alta (10 % por casilla, 4 casillas de gracia) o con el botón de prueba. Turno de 45 s; si alguien no elige, elige el servidor. Todos los clientes reproducen el **mismo registro de eventos**. Criaturas actuales: brasin, gotan, folin, roncho (originales de relleno).
 - **Guardado (H2, sin probar):** mundos JSON en `user://worlds/<id>.json` en el móvil del anfitrión, escritura atómica + `.bak`. Se guardan posiciones, contadores (mundo y por jugador), identidad de cada jugador y equipos (la primera criatura de cada equipo es la que combate). Guarda al abrir, cada 30 s si hubo cambios, al acabar un combate, al desconectarse alguien, al pasar a segundo plano, al salir y con el botón Guardar.
 - **Identidad:** cada dispositivo tiene un ID aleatorio (`user://identity.cfg`). El invitado envía `_s_hello`; el primero en unirse ocupa el hueco 1; otro jugador es rechazado; el anfitrión puede "Liberar compañero" desde Mundos. `Net.MAX_CLIENTS = 2` para permitir reconectar mientras la conexión vieja no se detecta como caída.
@@ -101,13 +101,14 @@ assets/          PNG generados (world_tiles, char_host, char_guest, ui_window, v
 | 3 | Que ambos personajes se vean y se muevan | **Hecho y probado** |
 | 4 | Primer combate cooperativo 2v2 | **Hecho y probado por el usuario** ("funciona perfectamente": turno 1, críticos, tipos, precisión, potencia, apariciones) |
 | — | Mundo en pixel art estilo RPG clásico | **Hecho y probado** ("los visuales son muy bonitos") |
-| 5 | Guardado y sincronización | **Escrito (H2), SIN PROBAR en móviles** |
-| 6 | Empezar a construir Sinnoh | Pendiente |
+| 5 | Guardado y sincronización | **Hecho y probado por el usuario** (19 dic, tras el arreglo v0.5.1: "funciona excelente") |
+| 6 | Empezar a construir Sinnoh | **En curso:** Pueblo Brisa + interiores (v0.6, sin probar en móviles); falta Ruta 1 |
 
 ### Hitos técnicos (`docs/ARQUITECTURA.md`, sección 8)
 - **H0** mapa + conexión + movimiento: ✅ probado.
 - **H1** combate 2v2 con interfaz táctil, encuentro en hierba: ✅ probado.
-- **H2** guardado, identidad, exportar/importar, reconexión, combate reanudable: 🟡 escrito, pendiente de probar.
+- **H2** guardado, identidad, exportar/importar, reconexión, combate reanudable: ✅ guardado probado (reconexión en modo avión no confirmada).
+- **H4a** Pueblo Brisa + 4 interiores, NPC, carteles: 🟡 escrito y probado en Godot headless, sin probar en móviles.
 - **H3** servidor dedicado (VPS), códigos de sala, predicción de movimiento, sin Tailscale: ⬜.
 - **H4** primer fragmento de Sinnoh (Pueblo Arena, ruta, primera ciudad) con mapas importados de Tiled: ⬜.
 - **H5** base de datos de Pokémon gens 1–3 generada por script + estadísticas/IV/EV/naturalezas: ⬜.
@@ -168,3 +169,5 @@ Si algo falla: pedir captura del paso "Prueba del guardado y exportación de mun
 - **H2 (v0.5):** guardado tipo Minecraft con exportación, identidad, equipos, contadores, reconexión y combate reanudable. Entregado en `sinnoh-coop-H2-guardado.zip`; **pendiente de probar**.
 
 - **v0.5.1 (19 dic):** corregido error de sintaxis en `save_store.gd:96` que rompía el guardado ("Nuevo mundo" no hacía nada). Verificado con Godot headless. Guardado aún sin probar en móviles.
+- **v0.6 (19 dic):** Pueblo Brisa + 4 interiores (formato Tiled), puertas, cada jugador en su mapa, NPC y carteles con diálogo, botón A. ZIP: `sinnoh-coop-H4-pueblo.zip`. Pendiente probar en móviles; Ruta 1 es el siguiente paso.
+- **Entorno:** Godot 4.3 se puede descargar de GitHub en el entorno de Claude; `test_game_sim.tscn` se ejecuta como ESCENA (con `-s` los autoloads no existen).

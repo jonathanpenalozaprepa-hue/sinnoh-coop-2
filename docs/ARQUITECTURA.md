@@ -147,7 +147,7 @@ sinnoh-coop/
 ├── scripts/
 │   ├── net.gd               # autoload "Net": crear/unirse/salir (ENet)
 │   ├── game.gd              # autoload "Game": simulación del servidor + RPC
-│   ├── map_data.gd          # mapa de la aldea y colisiones (generado por tools/gen_map.py)
+│   ├── map_data.gd          # registro de mapas (carga maps/*.json de Tiled)
 │   ├── main.gd              # cambia entre menú y mundo
 │   ├── menu.gd              # menú de anfitrión/invitado
 │   ├── world.gd             # vista del mundo, cámara, capas, HUD, entrada
@@ -187,7 +187,7 @@ Interfaz de combate rediseñada (`battle_ui.gd`, `hp_bar.gd`, `status_card.gd`, 
 Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 s) y `main.gd` mantiene la pantalla encendida.
 
 **v0.4 (mundo en pixel art).** El mundo pasa de rectángulos de colores a pixel art de 16 bits **original** (el género es la inspiración; no hay sprites ni diseños de otros juegos).
-- Arte generado por código en `tools/` (Python estándar): `pixlib.py` (imagen, PNG, ruido, matemáticas del autotiling), `art_tiles.py` (terreno), `art_objects.py` (árboles, casas, puente…), `art_chars.py` (personajes), `art_ui.py` (ventana y viñeta), `gen_art.py` (empaqueta el atlas y escribe `scripts/world/tile_art.gd`), `gen_map.py` (mapa y validación), `preview_map.py` (vista previa).
+- Arte generado por código en `tools/` (Python estándar): `pixlib.py` (imagen, PNG, ruido, matemáticas del autotiling), `art_tiles.py` (terreno), `art_objects.py` (árboles, casas, puente…), `art_chars.py` (personajes), `art_ui.py` (ventana y viñeta), `gen_art.py` (empaqueta el atlas y escribe `scripts/world/tile_art.gd`), `art_interior.py` (interiores), `gen_maps.py` (mapas Tiled y validación).
 - Casilla de 16x16 texels a 2x (32 px de mundo, `MapData.TILE` no cambia: el servidor sigue igual). Cámara con zoom 2 ajustada a la rejilla de texels; `PlayerView` también se ajusta a ella.
 - `MapView` calcula la máscara de 8 vecinos de cada casilla (47 piezas canónicas) para agua, camino, bosque y hierba alta, y reparte el dibujo en capas (`MapLayer`): suelo, agua animada (4 fotogramas), decorado, hierba alta animada (2) y copas de árboles sobre los jugadores (`z_index` 2; jugadores 1).
 - El mapa nuevo es de 32x20 casillas. `MapData` añade caracteres (`=` camino, `B` puente, `f` flores, `b` arbusto, `H` casa, `F` valla, `S` cartel); `is_walkable` usa `WALKABLE := ".,=fB"`. La hierba alta sigue siendo `,`, así que el servidor (`Game`) no cambió.
@@ -198,3 +198,12 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 **v0.5 (H2, guardado y reconexión).** Nuevos `scripts/save/*`, pantalla de Mundos en `menu.gd`, saludo de identidad y combate reanudable en `Game`, reintentos en `Net`, `BattleView` con modo reanudación y capa de pausa, HUD del mundo con nombre/estadísticas, botón Equipo, botón Guardar, aviso de reconexión. `tests/test_save.gd` (CI). **Nada de esto se ha ejecutado en Godot por quien lo escribió**: la primera ejecución real es la compilación en la nube y la prueba en los móviles.
 
 **v0.5.1 (corrección H2).** `scripts/save/save_store.gd` línea 96 tenía un error de sintaxis (`var p := ...` con un valor sin tipo) que impedía compilar `SaveStore`; por eso "Nuevo mundo" no hacía nada en el móvil. Corregido (`var p: String`). Verificado ejecutando Godot 4.3 headless: importación sin errores, `test_save` (70 comprobaciones) y `test_battle`/`test_world_art` pasan, y la escena principal arranca sin errores. Sigue pendiente la prueba del guardado en móviles.
+
+**v0.6 (H4 parte 1: Pueblo Brisa e interiores).**
+- Mapas: `maps/<id>.json` en formato Tiled, generados por `tools/gen_maps.py`. `MapData` (registro; `IDS` define el índice de mapa que viaja por red, solo se añaden al final) los carga con `load()` (recurso JSON; si falla, `FileAccess`) y `MapDef` los representa: `tile_at`, `is_walkable` (incluye NPC), `doors`, `signs`, `npcs`, `spawns`. Verificado que los `.json` entran en el paquete exportado (`--export-pack`).
+- Servidor: cada jugador tiene `map` además de `tile`. `_tile_taken` solo compara jugadores del mismo mapa. Al terminar un paso sobre una puerta (`_check_door`) se teletransporta al destino (o a una casilla vecina libre). Instantánea: `[x, y, fx, fy, moving, indice_de_mapa]`. Encuentros: según el mapa del jugador.
+- Interacción: RPC `_s_interact` (cliente → servidor) y `_c_dialog` (servidor → un cliente). El servidor mira la casilla que el jugador tiene delante (cartel o NPC) y envía el texto ya con los marcadores sustituidos.
+- Guardado: cada hueco guarda `map`; si falta o es inválido se usa `pueblo`. Formato de mundo sin cambios (FORMAT 1).
+- Cliente (`World`): solo dibuja el mapa propio; al cambiar de mapa recrea `MapView`, mariposas (solo exteriores) y NPC, hace un fundido y muestra el nombre. La cámara se centra en mapas más pequeños que la pantalla.
+- Pruebas nuevas: `tests/test_game_sim.tscn` (se ejecuta como escena para tener los autoloads; simula un anfitrión: entrar/salir de casa, NPC bloquea, cartel, diálogo, guardado del mapa) y comprobaciones por mapa en `test_world_art.gd`/`test_save.gd`. CI: paso nuevo que falla si algún script no compila.
+- Estado: probado con Godot 4.3 headless en el entorno de desarrollo; **sin probar en móviles**.

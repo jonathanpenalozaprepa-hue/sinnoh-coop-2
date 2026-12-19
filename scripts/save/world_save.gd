@@ -6,7 +6,7 @@ extends RefCounted
 ##   format, world_id, name, created, saved, revision,
 ##   stats {battles, wins, losses}, slots [slot0, slot1]
 ## Cada slot (0 = anfitrion, 1 = invitado):
-##   player_id, name, tile [x, y], facing [x, y], team [{species, level, nick}],
+##   player_id, name, map (id del mapa donde esta), tile [x, y], facing [x, y], team [{species, level, nick}],
 ##   battles, wins, losses
 
 const FORMAT := 1
@@ -41,12 +41,11 @@ static func default_team(slot: int) -> Array:
 
 
 static func _new_slot(slot: int) -> Dictionary:
-	var spawn := Vector2i(3, 10)
-	if slot < MapData.SPAWNS.size():
-		spawn = MapData.SPAWNS[slot]
+	var spawn := MapData.get_map(MapData.DEFAULT_MAP).spawn_for(slot)
 	return {
 		"player_id": "",
 		"name": "Anfitrion" if slot == 0 else "Invitado",
+		"map": MapData.DEFAULT_MAP,
 		"tile": [spawn.x, spawn.y],
 		"facing": [0, 1],
 		"team": default_team(slot),
@@ -128,6 +127,8 @@ static func _sanitize_slot(raw: Variant, slot: int) -> Dictionary:
 	var pid := str(s.get("player_id", ""))
 	base["player_id"] = pid if (pid.length() <= 64 and _printable(pid)) else ""
 	base["name"] = clean_name(str(s.get("name", "")), str(base["name"]))
+	var map_id := str(s.get("map", MapData.DEFAULT_MAP))
+	base["map"] = map_id if MapData.is_valid_id(map_id) else MapData.DEFAULT_MAP
 	base["tile"] = _vec2(s.get("tile", null), base["tile"])
 	base["facing"] = _vec2(s.get("facing", null), base["facing"])
 	var f: Array = base["facing"]
@@ -214,23 +215,33 @@ static func release_guest_slot(world: Dictionary) -> void:
 	(slots[1] as Dictionary)["player_id"] = ""
 
 
-static func set_slot_position(world: Dictionary, slot: int, tile: Vector2i, facing: Vector2i) -> void:
+static func set_slot_position(world: Dictionary, slot: int, map_id: String, tile: Vector2i, facing: Vector2i) -> void:
 	var s: Dictionary = (world["slots"] as Array)[slot]
+	s["map"] = map_id if MapData.is_valid_id(map_id) else MapData.DEFAULT_MAP
 	s["tile"] = [tile.x, tile.y]
 	s["facing"] = [facing.x, facing.y]
 
 
-## Casilla guardada de un hueco; si ya no es transitable (el mapa cambio) o esta ocupada, usa el punto de inicio.
+## Mapa guardado de un hueco.
+static func slot_map(world: Dictionary, slot: int) -> String:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	var map_id := str(s.get("map", MapData.DEFAULT_MAP))
+	return map_id if MapData.is_valid_id(map_id) else MapData.DEFAULT_MAP
+
+
+## Casilla guardada de un hueco; si ya no es transitable (el mapa cambio) o esta ocupada por `avoid`
+## (la casilla del companero SI esta en el mismo mapa), usa un punto de inicio del mapa.
 static func slot_tile(world: Dictionary, slot: int, avoid: Vector2i = Vector2i(-1, -1)) -> Vector2i:
 	var s: Dictionary = (world["slots"] as Array)[slot]
+	var m := MapData.get_map(slot_map(world, slot))
 	var t: Array = s["tile"]
 	var tile := Vector2i(int(t[0]), int(t[1]))
-	if MapData.is_walkable(tile) and tile != avoid:
+	if m.is_walkable(tile) and tile != avoid and not m.doors.has(tile):
 		return tile
-	for sp in MapData.SPAWNS:
+	for sp in m.spawns:
 		if sp != avoid:
 			return sp
-	return MapData.SPAWNS[0]
+	return m.spawn_for(0)
 
 
 static func slot_facing(world: Dictionary, slot: int) -> Vector2i:

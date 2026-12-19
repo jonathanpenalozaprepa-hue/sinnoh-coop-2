@@ -14,6 +14,7 @@ signal battle_aborted(reason: String)
 signal battle_paused(message: String, seconds: float)   # el companero se cayo: el combate espera
 signal battle_resumed(info: Dictionary)                 # el companero volvio
 signal saved(ok: bool)                                  # el anfitrion guardo la partida
+signal dialog_received(speaker: String, text: String, face: Vector2i, npc_index: int)   # leer un cartel o hablar con un NPC
 
 const TILE := MapData.TILE
 const STEP_TIME := 0.20           # segundos por casilla
@@ -110,6 +111,16 @@ func my_slot() -> int:
 	return -1
 
 
+## Boton A: leer el cartel o hablar con el personaje que tengo delante. El servidor decide.
+func request_interact() -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		_server_interact(1)
+	else:
+		_s_interact.rpc_id(1)
+
+
 ## Guardado manual (solo el anfitrion guarda; en el invitado no hace nada).
 func request_save() -> void:
 	if Net.active and multiplayer.is_server() and not _world.is_empty():
@@ -202,13 +213,16 @@ func _on_peer_disconnected(id: int) -> void:
 # ---------------------------------------------------------------- servidor
 
 func _server_add_player(id: int, slot: int) -> void:
+	var map_id := WorldSave.slot_map(_world, slot)
 	var avoid := Vector2i(-1, -1)
 	for other in _players:
-		if other != id:
-			avoid = (_players[other] as Dictionary)["tile"]
+		var op: Dictionary = _players[other]
+		if other != id and str(op["map"]) == map_id:
+			avoid = op["tile"]
 	var spawn := WorldSave.slot_tile(_world, slot, avoid)
 	var slot_data: Dictionary = (_world["slots"] as Array)[slot]
 	_players[id] = {
+		"map": map_id,
 		"tile": spawn,
 		"from": spawn,
 		"to": spawn,
@@ -239,7 +253,7 @@ func _save_player_position(id: int) -> void:
 	if not _players.has(id) or _world.is_empty():
 		return
 	var p: Dictionary = _players[id]
-	WorldSave.set_slot_position(_world, int(p["slot"]), p["tile"], p["facing"])
+	WorldSave.set_slot_position(_world, int(p["slot"]), str(p["map"]), p["tile"], p["facing"])
 
 
 func _save_now() -> bool:
@@ -373,14 +387,18 @@ func _server_step_player(id: int, delta: float) -> void:
 		p["moving"] = false
 		p["pos"] = Vector2(dest * TILE)
 		_dirty = true
-		_check_encounter(dest)
+		_check_encounter(dest, str(p["map"]))
+		if _battle == null and _check_door(id, p):
+			carry = 0.0
 	var dir: Vector2i = p["input"]
 	if dir == Vector2i.ZERO:
 		return
 	p["facing"] = dir
 	var here: Vector2i = p["tile"]
 	var target := here + dir
-	if MapData.is_walkable(target) and not _tile_taken(target, id):
+	var map_id := str(p["map"])
+	var here_map := MapData.get_map(map_id)
+	if here_map.is_walkable(target) and not _tile_taken(target, id, map_id):
 		p["from"] = here
 		p["to"] = target
 		p["t"] = carry
@@ -388,11 +406,52 @@ func _server_step_player(id: int, delta: float) -> void:
 		p["pos"] = Vector2(here * TILE).lerp(Vector2(target * TILE), carry)
 
 
-func _tile_taken(tile: Vector2i, ignore_id: int) -> bool:
+## Puerta: al terminar un paso sobre una casilla de puerta, el jugador pasa a otro mapa.
+## Cada jugador tiene su propio mapa: uno puede estar dentro de una casa y el otro fuera.
+## Devuelve true si cambio de mapa.
+func _check_door(id: int, p: Dictionary) -> bool:
+	var m := MapData.get_map(str(p["map"]))
+	var door: Dictionary = m.door_at(p["tile"])
+	if door.is_empty():
+		return false
+	var dest_id := str(door["map"])
+	if not MapData.is_valid_id(dest_id):
+		return false
+	var want: Vector2i = door["tile"]
+	var dest := _free_tile_near(dest_id, want, id)
+	if dest.x < 0:
+		return false          # no hay sitio libre al otro lado: la puerta no se abre por ahora
+	var f: Vector2i = door["facing"]
+	p["map"] = dest_id
+	p["tile"] = dest
+	p["from"] = dest
+	p["to"] = dest
+	p["t"] = 0.0
+	p["moving"] = false
+	p["pos"] = Vector2(dest * TILE)
+	p["facing"] = f
+	_dirty = true
+	return true
+
+
+## La casilla pedida o una vecina libre (por si el companero ya esta justo ahi). (-1, -1) si no hay.
+func _free_tile_near(map_id: String, tile: Vector2i, ignore_id: int) -> Vector2i:
+	var m := MapData.get_map(map_id)
+	var options: Array = [tile, tile + Vector2i.UP, tile + Vector2i.DOWN, tile + Vector2i.LEFT, tile + Vector2i.RIGHT]
+	for o in options:
+		var c: Vector2i = o
+		if m.is_walkable(c) and m.door_at(c).is_empty() and not _tile_taken(c, ignore_id, map_id):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _tile_taken(tile: Vector2i, ignore_id: int, map_id: String) -> bool:
 	for id in _players:
 		if id == ignore_id:
 			continue
 		var p: Dictionary = _players[id]
+		if str(p["map"]) != map_id:
+			continue
 		if p["tile"] == tile:
 			return true
 		if p["moving"] and p["to"] == tile:
@@ -406,7 +465,7 @@ func _build_snapshot() -> Dictionary:
 		var p: Dictionary = _players[id]
 		var pos: Vector2 = p["pos"]
 		var f: Vector2i = p["facing"]
-		snap[id] = [pos.x, pos.y, f.x, f.y, p["moving"]]
+		snap[id] = [pos.x, pos.y, f.x, f.y, p["moving"], MapData.index_of(str(p["map"]))]
 	return snap
 
 
@@ -423,10 +482,10 @@ func _apply_input(id: int, dir: Vector2i) -> void:
 
 # ---------------------------------------------------------------- combate (servidor)
 
-func _check_encounter(dest: Vector2i) -> void:
+func _check_encounter(dest: Vector2i, map_id: String) -> void:
 	if _battle != null or _players.size() < 2:
 		return
-	if MapData.tile_at(dest) != ",":
+	if MapData.get_map(map_id).tile_at(dest) != ",":
 		return
 	if _grace_steps > 0:
 		_grace_steps -= 1
@@ -534,7 +593,59 @@ func _abort_battle(reason: String) -> void:
 	_c_battle_abort.rpc(reason)
 
 
+# ---------------------------------------------------------------- interaccion (servidor)
+
+func _dialog_names(peer: int) -> Dictionary:
+	var slots: Array = _world["slots"]
+	var mine := int(_slot_of_peer.get(peer, 0))
+	return {
+		"jugador": str((slots[mine] as Dictionary)["name"]),
+		"companero": str((slots[1 - mine] as Dictionary)["name"]),
+		"anfitrion": str((slots[0] as Dictionary)["name"]),
+		"invitado": str((slots[1] as Dictionary)["name"]),
+	}
+
+
+func _server_interact(peer: int) -> void:
+	if _world.is_empty() or not _players.has(peer) or _battle != null:
+		return
+	var p: Dictionary = _players[peer]
+	if p["moving"]:
+		return
+	var m := MapData.get_map(str(p["map"]))
+	var here: Vector2i = p["tile"]
+	var facing: Vector2i = p["facing"]
+	var target := here + facing
+	var names := _dialog_names(peer)
+	if m.signs.has(target):
+		_send_dialog(peer, "", MapDef.fill_text(str(m.signs[target]), names), Vector2i.ZERO, -1)
+		return
+	var ni := m.npc_index_at(target)
+	if ni >= 0:
+		var n: Dictionary = m.npcs[ni]
+		_send_dialog(peer, str(n["name"]), MapDef.fill_text(str(n["text"]), names), -facing, ni)
+
+
+func _send_dialog(peer: int, speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
+	if peer == multiplayer.get_unique_id():
+		dialog_received.emit(speaker, text, face, npc_index)
+	else:
+		_c_dialog.rpc_id(peer, speaker, text, face, npc_index)
+
+
 # ---------------------------------------------------------------- RPC
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_interact() -> void:
+	if not multiplayer.is_server():
+		return
+	_server_interact(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
+	dialog_received.emit(speaker, text.left(1200), face, npc_index)
+
 
 @rpc("any_peer", "call_remote", "reliable")
 func _s_input(dir: Vector2i) -> void:

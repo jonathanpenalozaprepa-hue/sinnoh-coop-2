@@ -152,6 +152,15 @@ PALETTES = {
                C("2f3a63"), C("5a3a2a"), C("a8743c")),
     1: palette(C("e1ab7e"), C("2f2a3c"), C("3f6fd0"), C("2f9aa6"), C("f4f0e4"),
                C("6a5038"), C("3a3a4c"), C("c9a04c")),
+    # NPC (la "gorra" hace de pelo o capucha)
+    2: palette(C("e8c4a0"), C("c9c9d2"), C("c9c9d2"), C("8a5fb0"), C("f4f0e4"),
+               C("4a3f5e"), C("3a3a4c"), C("8a5fb0")),
+    3: palette(C("f0c9a4"), C("8a4a2a"), C("8a4a2a"), C("5aa469"), C("f4f0e4"),
+               C("6a5038"), C("4a3a2a"), C("5aa469")),
+    4: palette(C("e6bd96"), C("3a3a4a"), C("3a3a4a"), C("f4f4f6"), C("4e72b8"),
+               C("46506e"), C("2c2c3c"), C("d9d9e2")),
+    5: palette(C("d9a57a"), C("e8c24a"), C("e8c24a"), C("e0a03a"), C("f4f0e4"),
+               C("5a6a3a"), C("4a3a2a"), C("b8802a")),
 }
 
 
@@ -187,4 +196,7 @@ def sheet(index):
 
 
 def build():
-    return {"char_host": sheet(0), "char_guest": sheet(1)}
+    out = {"char_host": sheet(0), "char_guest": sheet(1)}
+    for i in range(2, 6):
+        out["char_npc_%d" % (i - 2)] = sheet(i)
+    return out

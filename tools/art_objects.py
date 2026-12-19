@@ -23,6 +23,8 @@ STONE, STONE_DARK, STONE_LIGHT = C("9c9ca8"), C("6e6e7e"), C("c2c2ce")
 ROOFS = {
     "red": (C("cb4a3d"), C("ea7d5a"), C("8e2d3b"), C("f29c78")),
     "blue": (C("466ab5"), C("6e96da"), C("2d4689"), C("9ab9ee")),
+    "green": (C("3f9a5b"), C("66c07c"), C("27663d"), C("94dba2")),
+    "ochre": (C("d6963a"), C("f0bb5c"), C("94601f"), C("f7d88f")),
 }
 
 # vallas y puente
@@ -341,6 +343,8 @@ def build():
     out["sign"] = sign()
     out["house_red"] = house("red")
     out["house_blue"] = house("blue")
+    out["house_green"] = house("green")
+    out["house_ochre"] = house("ochre")
     for n in (0, 1):
         for s in (0, 1):
             for w in (0, 1):

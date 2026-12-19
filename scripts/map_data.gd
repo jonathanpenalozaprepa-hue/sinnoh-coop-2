@@ -1,59 +1,138 @@
 class_name MapData
 extends RefCounted
-## Mapa de prueba: aldea con rio, puente y rutas (generado por tools/gen_map.py).
-## Para cambiar el mapa, edita tools/gen_map.py y vuelve a ejecutarlo (o edita ROWS
-## a mano respetando la leyenda; todas las filas deben medir lo mismo).
-##   #  bosque (borde, no transitable)   ~  agua (no transitable)
-##   .  hierba      ,  hierba alta (encuentros)    =  camino      B  puente
-##   f  flores      b  arbusto (bloquea)           T  arbol 2x2 (bloquea)
-##   H  casa 4x3 (bloquea)                         F  valla (bloquea)   S  cartel (bloquea)
+## Registro de mapas. Los mapas son archivos de Tiled en res://maps/ (los genera tools/gen_maps.py
+## y se pueden abrir y editar en Tiled). Aqui se cargan una vez y se guardan en cache.
 
 const TILE := 32
-const WALKABLE := ".,=fB"
+const DIR := "res://maps/"
+const EXT := ".json"
+const DEFAULT_MAP := "pueblo"
+## El orden de esta lista es el indice de mapa que viaja por la red; solo se pueden anadir al final.
+const IDS := ["pueblo", "casa_roja", "casa_azul", "laboratorio", "casa_vecina"]
 
-const ROWS := [
-	"################################",
-	"################################",
-	"##.............~~~..........TT##",
-	"##..HHHHTTHHHH.~~~TT.,,,,,,.TT##",
-	"##..HHHHTTHHHH.~~~TT,,,,,,,,..##",
-	"##.bHHHHbbHHHH.~~~..,,,,,,,,..##",
-	"##.ff==ff.f==fb~~~.f,,,,,,,,TT##",
-	"##..f==ff.f==ff~~~bf,,,,,,,.TT##",
-	"##FFF==FFFF==FF~~~...,,,,,....##",
-	"##ff.==..ff==f.~~~....ff..f...##",
-	"##=============BBB============##",
-	"##=============BBB============##",
-	"##..ff.......S.~~~...ff..f.ff.##",
-	"##TT...,,,,,,.b~~~b..,,,,,,.TT##",
-	"##TT..,,,,,,,..~~~..,,,,,,,.TT##",
-	"##....,,,,,,,..~~~TT,,,,,,,...##",
-	"##TT..,,,,,,..b~~~TT,,,,,,....##",
-	"##TT...........~~~............##",
-	"################################",
-	"################################",
-]
-
-const SPAWNS := [Vector2i(3, 10), Vector2i(4, 10)]
+static var _cache: Dictionary = {}
 
 
-static func width() -> int:
-	var first: String = ROWS[0]
-	return first.length()
+static func ids() -> Array:
+	return IDS
 
 
-static func height() -> int:
-	return ROWS.size()
+static func is_valid_id(map_id: String) -> bool:
+	return IDS.has(map_id)
 
 
-static func tile_at(t: Vector2i) -> String:
-	if t.y < 0 or t.y >= ROWS.size():
-		return "#"
-	var row: String = ROWS[t.y]
-	if t.x < 0 or t.x >= row.length():
-		return "#"
-	return row[t.x]
+static func index_of(map_id: String) -> int:
+	return IDS.find(map_id)
 
 
-static func is_walkable(t: Vector2i) -> bool:
-	return WALKABLE.contains(tile_at(t))
+static func id_at(index: int) -> String:
+	if index >= 0 and index < IDS.size():
+		return str(IDS[index])
+	return DEFAULT_MAP
+
+
+## Devuelve el mapa (o el de por defecto si el identificador no existe). Nunca devuelve null
+## salvo que falte el archivo del mapa por defecto.
+static func get_map(map_id: String) -> MapDef:
+	var wanted := map_id if is_valid_id(map_id) else DEFAULT_MAP
+	if _cache.has(wanted):
+		return _cache[wanted]
+	var m := load_map(wanted)
+	if m != null:
+		_cache[wanted] = m
+	return m
+
+
+static func load_map(map_id: String) -> MapDef:
+	var path := DIR + map_id + EXT
+	var raw: Variant = null
+	var res := load(path)
+	if res is JSON:
+		raw = (res as JSON).data
+	elif FileAccess.file_exists(path):
+		raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(raw) != TYPE_DICTIONARY:
+		push_error("No se pudo leer el mapa %s" % path)
+		return null
+	return parse(map_id, raw as Dictionary)
+
+
+static func _props(d: Dictionary) -> Dictionary:
+	var out := {}
+	for p in (d.get("properties", []) as Array):
+		var pd: Dictionary = p
+		out[str(pd.get("name", ""))] = pd.get("value")
+	return out
+
+
+## Convierte un mapa de Tiled (JSON ya leido) en un MapDef.
+static func parse(map_id: String, raw: Dictionary) -> MapDef:
+	var m := MapDef.new()
+	m.id = map_id
+	var mprops := _props(raw)
+	m.display_name = str(mprops.get("nombre", map_id))
+	m.kind = str(mprops.get("tipo", "exterior"))
+	var w := int(raw.get("width", 0))
+	var h := int(raw.get("height", 0))
+
+	# gid -> caracter, segun la propiedad "char" de cada patron de la leyenda
+	var chars: Dictionary = {}
+	for ts in (raw.get("tilesets", []) as Array):
+		var tsd: Dictionary = ts
+		var first := int(tsd.get("firstgid", 1))
+		for t in (tsd.get("tiles", []) as Array):
+			var td: Dictionary = t
+			var tp := _props(td)
+			if tp.has("char"):
+				chars[first + int(td.get("id", 0))] = str(tp["char"])
+
+	var rows := PackedStringArray()
+	for layer in (raw.get("layers", []) as Array):
+		var ld: Dictionary = layer
+		var lname := str(ld.get("name", ""))
+		var ltype := str(ld.get("type", ""))
+		if ltype == "tilelayer" and lname == "terreno":
+			var data: Array = ld.get("data", [])
+			for y in h:
+				var line := ""
+				for x in w:
+					var gid := 0
+					var i := y * w + x
+					if i < data.size():
+						gid = int(data[i])
+					line += str(chars.get(gid, "#" if m.kind == "exterior" else "W"))
+				rows.append(line)
+		elif ltype == "objectgroup":
+			for o in (ld.get("objects", []) as Array):
+				_parse_object(m, o as Dictionary)
+	m.rows = rows
+	m.rebuild_index()
+	return m
+
+
+static func _parse_object(m: MapDef, o: Dictionary) -> void:
+	var kind := str(o.get("class", o.get("type", "")))
+	var tile := Vector2i(int(floor(float(o.get("x", 0)) / TILE)), int(floor(float(o.get("y", 0)) / TILE)))
+	var p := _props(o)
+	match kind:
+		"door":
+			m.doors[tile] = {
+				"map": str(p.get("destino", "")),
+				"tile": Vector2i(int(p.get("destino_x", 0)), int(p.get("destino_y", 0))),
+				"facing": MapDef.facing_from_text(str(p.get("mira", "abajo"))),
+			}
+		"sign":
+			m.signs[tile] = str(p.get("texto", ""))
+		"npc":
+			m.npcs.append({
+				"name": str(o.get("name", "")),
+				"tile": tile,
+				"facing": MapDef.facing_from_text(str(p.get("mira", "abajo"))),
+				"sprite": clampi(int(p.get("sprite", 0)), 0, 3),
+				"text": str(p.get("texto", "")),
+			})
+		"spawn":
+			var slot := int(p.get("jugador", 0))
+			while m.spawns.size() <= slot:
+				m.spawns.append(tile)
+			m.spawns[slot] = tile

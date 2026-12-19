@@ -20,6 +20,7 @@ sys.path.insert(0, HERE)
 ROOT = os.path.dirname(HERE)
 
 import art_chars  # noqa: E402
+import art_interior  # noqa: E402
 import art_objects  # noqa: E402
 import art_tiles  # noqa: E402
 import art_ui  # noqa: E402
@@ -92,6 +93,7 @@ def main():
     sprites = {}
     sprites.update(art_tiles.build())
     sprites.update(art_objects.build())
+    sprites.update(art_interior.build())
     placed, total_h = pack(sprites)
     atlas = P.Img(ATLAS_W, total_h)
     for name, (x, y) in placed.items():

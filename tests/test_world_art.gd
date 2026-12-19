@@ -29,39 +29,46 @@ func _run() -> void:
 
 
 func _test_map_data() -> void:
-	var w := MapData.width()
-	var h := MapData.height()
-	_check(w == 32 and h == 20, "el mapa mide 32x20 (es %dx%d)" % [w, h])
-	for y in h:
-		var row: String = MapData.ROWS[y]
-		_check(row.length() == w, "fila %d con ancho %d (esperado %d)" % [y, row.length(), w])
-	for x in w:
-		_check(MapData.tile_at(Vector2i(x, 0)) == "#" and MapData.tile_at(Vector2i(x, h - 1)) == "#",
-			"borde superior e inferior de bosque en x=%d" % x)
+	for map_id in MapData.ids():
+		_test_one_map(str(map_id))
+	_check(MapView.SCALE * 16.0 == float(MapData.TILE), "MapView.SCALE coincide con MapData.TILE")
 
-	var valid := "#~.,=BfbTHFS"
+
+func _test_one_map(map_id: String) -> void:
+	var m: MapDef = MapData.get_map(map_id)
+	_check(m != null and m.id == map_id, "%s: se carga el mapa" % map_id)
+	if m == null:
+		return
+	var w := m.width()
+	var h := m.height()
+	_check(w >= 8 and h >= 6, "%s: tamano razonable (%dx%d)" % [map_id, w, h])
+	for y in h:
+		var row: String = m.rows[y]
+		_check(row.length() == w, "%s: fila %d con ancho %d (esperado %d)" % [map_id, y, row.length(), w])
+
+	var valid := "#~.,=BfbTHIJLDFS" if m.kind == "exterior" else "W_rXEQKPCM"
 	var unknown := 0
-	var tall := 0
 	var t_cells := 0
 	for y in h:
 		for x in w:
-			var c := MapData.tile_at(Vector2i(x, y))
+			var c := m.tile_at(Vector2i(x, y))
 			if not valid.contains(c):
 				unknown += 1
-			if c == ",":
-				tall += 1
 			if c == "T":
 				t_cells += 1
-	_check(unknown == 0, "todos los caracteres del mapa son conocidos (%d desconocidos)" % unknown)
-	_check(tall > 0, "hay hierba alta para los encuentros")
-	_check(t_cells % 4 == 0, "los arboles son bloques completos de 2x2 (%d casillas)" % t_cells)
+	_check(unknown == 0, "%s: todos los caracteres son conocidos (%d desconocidos)" % [map_id, unknown])
+	_check(t_cells % 4 == 0, "%s: los arboles son bloques de 2x2" % map_id)
+	if m.kind == "exterior":
+		for x in w:
+			_check(m.tile_at(Vector2i(x, 0)) == "#" and m.tile_at(Vector2i(x, h - 1)) == "#", "%s: borde de bosque en x=%d" % [map_id, x])
 
-	for s in MapData.SPAWNS:
+	_check(m.spawns.size() >= 2, "%s: hay inicio para los dos jugadores" % map_id)
+	for s in m.spawns:
 		var sp: Vector2i = s
-		_check(MapData.is_walkable(sp), "el punto de salida %s es transitable" % str(sp))
+		_check(m.is_walkable(sp), "%s: el inicio %s es transitable" % [map_id, str(sp)])
 
-	# todas las casillas transitables se alcanzan desde la primera salida
-	var start: Vector2i = MapData.SPAWNS[0]
+	# todas las casillas transitables se alcanzan desde el primer inicio
+	var start: Vector2i = m.spawn_for(0)
 	var seen := {}
 	seen[start] = true
 	var queue: Array = [start]
@@ -69,17 +76,46 @@ func _test_map_data() -> void:
 		var cur: Vector2i = queue.pop_front()
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var nxt: Vector2i = cur + d
-			if not seen.has(nxt) and MapData.is_walkable(nxt):
+			if not seen.has(nxt) and m.is_walkable(nxt):
 				seen[nxt] = true
 				queue.append(nxt)
 	var unreachable := 0
 	for y in h:
 		for x in w:
 			var t := Vector2i(x, y)
-			if MapData.is_walkable(t) and not seen.has(t):
+			if m.is_walkable(t) and not seen.has(t):
 				unreachable += 1
-	_check(unreachable == 0, "todas las casillas transitables son alcanzables (%d no lo son)" % unreachable)
-	_check(MapView.SCALE * 16.0 == float(MapData.TILE), "MapView.SCALE coincide con MapData.TILE")
+	_check(unreachable == 0, "%s: todas las casillas transitables son alcanzables (%d no)" % [map_id, unreachable])
+
+	# puertas: caen en D/X, el destino existe, es transitable y hay vuelta
+	_check(not m.doors.is_empty(), "%s: tiene puertas" % map_id)
+	for dk in m.doors:
+		var dt: Vector2i = dk
+		var door: Dictionary = m.doors[dk]
+		_check("DX".contains(m.tile_at(dt)), "%s: la puerta %s esta sobre una casilla D/X" % [map_id, str(dt)])
+		var dest: MapDef = MapData.get_map(str(door["map"]))
+		_check(dest != null and dest.id == str(door["map"]), "%s: el destino %s existe" % [map_id, str(door["map"])])
+		if dest != null:
+			var dtile: Vector2i = door["tile"]
+			_check(dest.is_walkable(dtile) and dest.door_at(dtile).is_empty(), "%s: destino %s transitable y sin puerta" % [map_id, str(dtile)])
+			var back := false
+			for ok in dest.doors:
+				if str((dest.doors[ok] as Dictionary)["map"]) == map_id:
+					back = true
+			_check(back, "%s: %s tiene puerta de vuelta" % [map_id, dest.id])
+	for y in h:
+		for x in w:
+			var t2 := Vector2i(x, y)
+			if "DX".contains(m.tile_at(t2)):
+				_check(m.doors.has(t2), "%s: la casilla D/X %s tiene puerta" % [map_id, str(t2)])
+			if m.tile_at(t2) == "S":
+				_check(m.signs.has(t2) and not str(m.signs[t2]).is_empty(), "%s: el cartel %s tiene texto" % [map_id, str(t2)])
+	for n in m.npcs:
+		var nd: Dictionary = n
+		var nt: Vector2i = nd["tile"]
+		_check("DX".contains(m.tile_at(nt)) == false and m.tile_at(nt) != "#", "%s: el NPC %s esta en suelo valido" % [map_id, str(nd["name"])])
+		_check(m.npc_index_at(nt) >= 0 and not m.is_walkable(nt), "%s: el NPC %s bloquea su casilla" % [map_id, str(nd["name"])])
+		_check(not str(nd["text"]).is_empty(), "%s: el NPC %s tiene dialogo" % [map_id, str(nd["name"])])
 
 
 func _test_atlas() -> void:
@@ -99,11 +135,18 @@ func _test_atlas() -> void:
 
 
 func _test_map_view() -> void:
+	for map_id in MapData.ids():
+		await _test_one_view(str(map_id))
+
+
+func _test_one_view(map_id: String) -> void:
+	var m: MapDef = MapData.get_map(map_id)
 	var mv := MapView.new()
+	mv.map = m
 	root.add_child(mv)
 	await process_frame
-	_check(mv.missing.is_empty(), "el mapa no pide regiones que falten en el atlas (faltan: %s)" % str(mv.missing.slice(0, 5)))
-	_check(mv.over_layer != null, "existe la capa de copas de arboles")
+	_check(mv.missing.is_empty(), "%s: el dibujo no pide regiones que falten (faltan: %s)" % [map_id, str(mv.missing.slice(0, 5))])
+	_check(mv.over_layer != null, "%s: existe la capa de copas" % map_id)
 	var layers := 0
 	var tiles := 0
 	for child in mv.get_children():
@@ -111,20 +154,22 @@ func _test_map_view() -> void:
 			layers += 1
 			var ml: MapLayer = child
 			tiles += ml.count()
-	_check(layers == 5, "el mapa crea 5 capas (hay %d)" % layers)
-	_check(tiles > 500, "las capas dibujan muchas casillas (%d)" % tiles)
-	if mv.over_layer != null:
+	_check(layers == 5, "%s: el mapa crea 5 capas (hay %d)" % [map_id, layers])
+	_check(tiles > m.width() * m.height() / 2, "%s: las capas dibujan muchas casillas (%d)" % [map_id, tiles])
+	if m.kind == "exterior" and mv.over_layer != null:
 		var t_cells := 0
-		for y in MapData.height():
-			for x in MapData.width():
-				if MapData.tile_at(Vector2i(x, y)) == "T":
+		for y in m.height():
+			for x in m.width():
+				if m.tile_at(Vector2i(x, y)) == "T":
 					t_cells += 1
-		_check(mv.over_layer.count() == t_cells / 4, "hay una copa por arbol (%d copas, %d arboles)" % [mv.over_layer.count(), t_cells / 4])
+		_check(mv.over_layer.count() == t_cells / 4, "%s: una copa por arbol (%d copas, %d arboles)" % [map_id, mv.over_layer.count(), t_cells / 4])
 	mv.queue_free()
 
 
 func _test_characters_and_ui() -> void:
-	for sheet in PlayerView.SHEETS:
+	var sheets: Array = PlayerView.SHEETS.duplicate()
+	sheets.append_array(PlayerView.NPC_SHEETS)
+	for sheet in sheets:
 		var path: String = sheet
 		var t := load(path) as Texture2D
 		_check(t != null, "se carga la hoja %s" % path)

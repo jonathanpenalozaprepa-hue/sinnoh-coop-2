@@ -4,8 +4,9 @@ extends Node2D
 ##   suelo -> agua animada -> decorado (camino, bosque, puente, objetos) -> hierba alta
 ##   animada -> [jugadores, los pone World] -> copas de los arboles (por encima de ellos).
 ## Las orillas del rio, los bordes del camino, del bosque y de la hierba se eligen solos
-## segun los vecinos (autotiling de 47 piezas), asi que basta con editar MapData.ROWS.
+## segun los vecinos (autotiling de 47 piezas), asi que basta con editar el mapa (Tiled).
 ## Si el atlas no se puede cargar, usa un dibujo de rectangulos de colores como respaldo.
+## Los interiores (casas, laboratorio) se dibujan con suelo de madera, paredes y muebles.
 
 const TS := MapData.TILE
 const SCALE := 2.0                 # px de mundo por texel (TILE = 16 texels * 2)
@@ -21,6 +22,8 @@ const SE := 32
 const SW := 64
 const NW := 128
 
+const HOUSE_STYLES := {"H": "red", "I": "blue", "J": "green", "L": "ochre"}
+
 const KIND_WATER := 0
 const KIND_PATH := 1
 const KIND_FOREST := 2
@@ -31,11 +34,16 @@ var over_layer: MapLayer = null
 ## Nombres de regiones que faltaban en el atlas (la prueba automatica exige que este vacia).
 var missing: Array = []
 
+## Mapa que se dibuja. Se asigna antes de anadir el nodo al arbol (si no, el del pueblo).
+var map: MapDef = null
+
 var _fallback := false
 
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if map == null:
+		map = MapData.get_map(MapData.DEFAULT_MAP)
 	var tex := TileArt.texture()
 	if tex == null:
 		push_warning("MapView: no se pudo cargar el atlas del mundo; se usa el dibujo de respaldo.")
@@ -61,13 +69,15 @@ func _build(tex: Texture2D) -> void:
 	var tall := _new_layer(tex, GRASS_MS, "HierbaAlta")
 	over_layer = _new_layer(tex, 0, "Copas")
 	over_layer.z_index = 2
+	if map.kind == "interior":
+		_build_interior(ground, deco)
+		return
 
 	var consumed := {}             # casillas ya cubiertas por una casa o un arbol grande
-	var houses := 0
-	for y in MapData.height():
-		for x in MapData.width():
+	for y in map.height():
+		for x in map.width():
 			var here := Vector2i(x, y)
-			var c := MapData.tile_at(here)
+			var c := map.tile_at(here)
 			var dst := Rect2(x * TS, y * TS, TS, TS)
 
 			# 1) suelo (bajo todo)
@@ -94,18 +104,18 @@ func _build(tex: Texture2D) -> void:
 			elif c == ",":
 				_put(tall, dst, _names("tgrass_%d" % _mask(KIND_TGRASS, x, y), 2))
 			elif c == "B":
-				var bn := 0 if MapData.tile_at(Vector2i(x, y - 1)) == "B" else 1
-				var bs := 0 if MapData.tile_at(Vector2i(x, y + 1)) == "B" else 1
-				var bw := 0 if MapData.tile_at(Vector2i(x - 1, y)) == "B" else 1
-				var be := 0 if MapData.tile_at(Vector2i(x + 1, y)) == "B" else 1
+				var bn := 0 if map.tile_at(Vector2i(x, y - 1)) == "B" else 1
+				var bs := 0 if map.tile_at(Vector2i(x, y + 1)) == "B" else 1
+				var bw := 0 if map.tile_at(Vector2i(x - 1, y)) == "B" else 1
+				var be := 0 if map.tile_at(Vector2i(x + 1, y)) == "B" else 1
 				_put(deco, dst, ["bridge_%d%d%d%d" % [bn, bs, bw, be]])
 			elif c == "b":
 				_put(deco, dst, ["bush"])
 			elif c == "S":
 				_put(deco, dst, ["sign"])
 			elif c == "F":
-				var left := MapData.tile_at(Vector2i(x - 1, y)) == "F"
-				var right := MapData.tile_at(Vector2i(x + 1, y)) == "F"
+				var left := map.tile_at(Vector2i(x - 1, y)) == "F"
+				var right := map.tile_at(Vector2i(x + 1, y)) == "F"
 				var fk := "s"
 				if left and right:
 					fk = "m"
@@ -114,11 +124,10 @@ func _build(tex: Texture2D) -> void:
 				elif left:
 					fk = "r"
 				_put(deco, dst, ["fence_" + fk])
-			elif c == "H":
+			elif HOUSE_STYLES.has(c):
 				if not consumed.has(here):
 					_claim(consumed, x, y, 4, 3)
-					var hname := "house_red" if houses % 2 == 0 else "house_blue"
-					houses += 1
+					var hname: String = "house_" + str(HOUSE_STYLES[c])
 					_put(deco, _sized_dst(hname, x, y), [hname])
 			elif c == "T":
 				if not consumed.has(here):
@@ -163,10 +172,10 @@ func _claim(consumed: Dictionary, x: int, y: int, w: int, h: int) -> void:
 
 
 func _touches_path(x: int, y: int) -> bool:
-	return (MapData.tile_at(Vector2i(x + 1, y)) == "="
-		or MapData.tile_at(Vector2i(x - 1, y)) == "="
-		or MapData.tile_at(Vector2i(x, y + 1)) == "="
-		or MapData.tile_at(Vector2i(x, y - 1)) == "=")
+	return (map.tile_at(Vector2i(x + 1, y)) == "="
+		or map.tile_at(Vector2i(x - 1, y)) == "="
+		or map.tile_at(Vector2i(x, y + 1)) == "="
+		or map.tile_at(Vector2i(x, y - 1)) == "=")
 
 
 ## Hash entero determinista (sin desbordar 64 bits).
@@ -179,13 +188,13 @@ static func _hash(x: int, y: int, salt: int) -> int:
 ## Pertenece la casilla (x, y) al mismo "terreno" que se esta dibujando?
 ## Fuera del mapa cuenta como pertenencia (menos la hierba alta): asi no hay borde en el limite.
 func _member(kind: int, x: int, y: int) -> bool:
-	if x < 0 or y < 0 or x >= MapData.width() or y >= MapData.height():
+	if x < 0 or y < 0 or x >= map.width() or y >= map.height():
 		return kind != KIND_TGRASS
-	var c := MapData.tile_at(Vector2i(x, y))
+	var c := map.tile_at(Vector2i(x, y))
 	if kind == KIND_WATER:
 		return c == "~" or c == "B" or c == "#"     # el rio se mete bajo el bosque y el puente
 	if kind == KIND_PATH:
-		return c == "=" or c == "B" or c == "#" or c == "H"
+		return c == "=" or c == "B" or c == "#" or c == "D" or HOUSE_STYLES.has(c)
 	if kind == KIND_FOREST:
 		return c == "#"
 	if kind == KIND_TGRASS:
@@ -224,13 +233,46 @@ func _mask(kind: int, x: int, y: int) -> int:
 	return m
 
 
+# ---------------------------------------------------------------- interiores
+func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
+	for y in map.height():
+		for x in map.width():
+			var here := Vector2i(x, y)
+			var c := map.tile_at(here)
+			var dst := Rect2(x * TS, y * TS, TS, TS)
+			if c == "W":
+				# la cara visible de la pared es la que tiene suelo debajo; el resto es el borde superior
+				var below := map.tile_at(Vector2i(x, y + 1))
+				_put(deco, dst, ["wall_face" if below != "W" and y + 1 < map.height() else "wall_top"])
+				continue
+			_put(ground, dst, ["floor_wood_%d" % (_hash(x, y, 11) % 2)])
+			match c:
+				"X":
+					_put(deco, dst, ["exit_mat"])
+				"r":
+					_put(deco, dst, ["rug"])
+				"E":
+					var head := map.tile_at(Vector2i(x, y - 1)) != "E"
+					_put(deco, dst, ["bed_head" if head else "bed_foot"])
+				"Q":
+					_put(deco, dst, ["table"])
+				"K":
+					_put(deco, dst, ["bookshelf"])
+				"P":
+					_put(deco, dst, ["plant"])
+				"C":
+					_put(deco, dst, ["counter"])
+				"M":
+					_put(deco, dst, ["machine"])
+
+
 # ---------------------------------------------------------------- respaldo
 func _draw() -> void:
 	if not _fallback:
 		return
-	for y in MapData.height():
-		for x in MapData.width():
-			var c := MapData.tile_at(Vector2i(x, y))
+	for y in map.height():
+		for x in map.width():
+			var c := map.tile_at(Vector2i(x, y))
 			var col := Color(0.38, 0.62, 0.30)
 			match c:
 				"#":
@@ -245,8 +287,14 @@ func _draw() -> void:
 					col = Color(0.55, 0.38, 0.22)
 				"T", "b":
 					col = Color(0.12, 0.42, 0.18)
-				"H":
+				"H", "I", "J", "L", "D":
 					col = Color(0.75, 0.30, 0.25)
+				"W":
+					col = Color(0.29, 0.23, 0.32)
+				"_", "r", "X":
+					col = Color(0.79, 0.57, 0.36)
+				"E", "Q", "K", "P", "C", "M":
+					col = Color(0.55, 0.40, 0.28)
 				"F", "S":
 					col = Color(0.60, 0.42, 0.25)
 			draw_rect(Rect2(x * TS, y * TS, TS, TS), col)

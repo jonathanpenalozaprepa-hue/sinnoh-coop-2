@@ -115,14 +115,33 @@ func _test_slots() -> void:
 
 func _test_positions() -> void:
 	var w: Dictionary = WS.new_world("a")
-	WS.set_slot_position(w, 1, Vector2i(6, 11), Vector2i.LEFT)
-	_check(WS.slot_tile(w, 1) == Vector2i(6, 11) or not MapData.is_walkable(Vector2i(6, 11)), "casilla guardada transitable se respeta")
+	var village: MapDef = MapData.get_map("pueblo")
+	var sp0: Vector2i = village.spawn_for(0)
+	_check(WS.slot_map(w, 0) == "pueblo", "un mundo nuevo empieza en el pueblo")
+	WS.set_slot_position(w, 1, "pueblo", Vector2i(12, 10), Vector2i.LEFT)   # (12,10) es camino
+	_check(WS.slot_tile(w, 1) == Vector2i(12, 10), "casilla guardada transitable se respeta")
 	_check(WS.slot_facing(w, 1) == Vector2i.LEFT, "direccion guardada")
-	WS.set_slot_position(w, 0, Vector2i(0, 0), Vector2i.UP)   # (0,0) es bosque: no transitable
-	_check(WS.slot_tile(w, 0) == MapData.SPAWNS[0], "casilla no transitable -> punto de inicio")
-	var walk: Vector2i = MapData.SPAWNS[0]
-	WS.set_slot_position(w, 0, walk, Vector2i.UP)
-	_check(WS.slot_tile(w, 0, walk) != walk, "casilla ocupada por el companero se evita")
+	WS.set_slot_position(w, 0, "pueblo", Vector2i(0, 0), Vector2i.UP)   # (0,0) es bosque: no transitable
+	_check(WS.slot_tile(w, 0) == sp0, "casilla no transitable -> punto de inicio")
+	WS.set_slot_position(w, 0, "pueblo", sp0, Vector2i.UP)
+	_check(WS.slot_tile(w, 0, sp0) != sp0, "casilla ocupada por el companero se evita")
+	# mapa interior guardado
+	var room: MapDef = MapData.get_map("casa_roja")
+	var inside: Vector2i = room.spawn_for(0)
+	WS.set_slot_position(w, 0, "casa_roja", inside, Vector2i.UP)
+	_check(WS.slot_map(w, 0) == "casa_roja" and WS.slot_tile(w, 0) == inside, "se guarda y recupera el mapa interior")
+	# mapa desconocido -> pueblo
+	WS.set_slot_position(w, 0, "no_existe", inside, Vector2i.UP)
+	_check(WS.slot_map(w, 0) == "pueblo", "un mapa desconocido vuelve al pueblo")
+	# sanitize: mundo antiguo sin campo "map" -> pueblo; mapa raro -> pueblo
+	var old: Dictionary = WS.new_world("viejo")
+	for sl in (old["slots"] as Array):
+		(sl as Dictionary).erase("map")
+	var res: Dictionary = WS.sanitize(JSON.parse_string(JSON.stringify(old)))
+	_check(bool(res["ok"]) and WS.slot_map(res["world"], 0) == "pueblo", "un guardado sin mapa se abre en el pueblo")
+	((old["slots"] as Array)[1] as Dictionary)["map"] = "../../etc"
+	res = WS.sanitize(JSON.parse_string(JSON.stringify(old)))
+	_check(WS.slot_map(res["world"], 1) == "pueblo", "un nombre de mapa invalido se corrige")
 
 
 func _test_stats() -> void:
@@ -143,7 +162,7 @@ func _test_codec() -> void:
 	var w: Dictionary = WS.new_world("Mundo de prueba")
 	WS.claim_host_slot(w, "aaaa1111", "Ana")
 	WS.claim_guest_slot(w, "bbbb2222", "Beto")
-	WS.set_slot_position(w, 0, Vector2i(5, 10), Vector2i.RIGHT)
+	WS.set_slot_position(w, 0, "casa_azul", Vector2i(5, 7), Vector2i.RIGHT)
 	WS.record_battle(w, true)
 	var code: String = WS.export_code(w)
 	_check(code.begins_with("SCW1."), "prefijo del codigo")
@@ -154,7 +173,8 @@ func _test_codec() -> void:
 	_check(str(iw["name"]) == "Mundo de prueba", "nombre conservado")
 	_check(int(iw["stats"]["wins"]) == 1, "contadores conservados")
 	_check(str(((iw["slots"] as Array)[0] as Dictionary)["player_id"]) == "", "al importar nadie es duenio de un hueco")
-	_check(((iw["slots"] as Array)[0] as Dictionary)["tile"] == [5, 10], "posicion conservada")
+	_check(((iw["slots"] as Array)[0] as Dictionary)["tile"] == [5, 7], "posicion conservada")
+	_check(str(((iw["slots"] as Array)[0] as Dictionary)["map"]) == "casa_azul", "mapa conservado")
 	# tolera saltos de linea y espacios que anaden los chats
 	var wrapped := code.substr(0, 40) + "\n  " + code.substr(40, 40) + "\r\n" + code.substr(80)
 	_check(bool(WS.import_code(wrapped)["ok"]), "tolera saltos de linea")
