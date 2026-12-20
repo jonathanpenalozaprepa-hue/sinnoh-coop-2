@@ -22,7 +22,7 @@ const SE := 32
 const SW := 64
 const NW := 128
 
-const HOUSE_STYLES := {"H": "red", "I": "blue", "J": "green", "L": "ochre"}
+const HOUSE_STYLES := {"H": "red", "I": "blue", "L": "ochre"}
 
 const KIND_WATER := 0
 const KIND_PATH := 1
@@ -124,6 +124,10 @@ func _build(tex: Texture2D) -> void:
 				elif left:
 					fk = "r"
 				_put(deco, dst, ["fence_" + fk])
+			elif c == "Z":
+				if not consumed.has(here):
+					_claim(consumed, x, y, 6, 4)
+					_put(deco, _sized_dst("lab_building", x, y), ["lab_building"])
 			elif HOUSE_STYLES.has(c):
 				if not consumed.has(here):
 					_claim(consumed, x, y, 4, 3)
@@ -194,7 +198,7 @@ func _member(kind: int, x: int, y: int) -> bool:
 	if kind == KIND_WATER:
 		return c == "~" or c == "B" or c == "#"     # el rio se mete bajo el bosque y el puente
 	if kind == KIND_PATH:
-		return c == "=" or c == "B" or c == "#" or c == "D" or HOUSE_STYLES.has(c)
+		return c == "=" or c == "B" or c == "#" or c == "D" or c == "Z" or HOUSE_STYLES.has(c)
 	if kind == KIND_FOREST:
 		return c == "#"
 	if kind == KIND_TGRASS:
@@ -235,35 +239,45 @@ func _mask(kind: int, x: int, y: int) -> int:
 
 # ---------------------------------------------------------------- interiores
 func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
+	var lab := map.theme == "laboratorio"
+	var pre := "lab_" if lab else ""
+	var consumed := {}
 	for y in map.height():
 		for x in map.width():
 			var here := Vector2i(x, y)
 			var c := map.tile_at(here)
 			var dst := Rect2(x * TS, y * TS, TS, TS)
-			if c == "W":
+			if c == "W" or c == "Y":
 				# la cara visible de la pared es la que tiene suelo debajo; el resto es el borde superior
 				var below := map.tile_at(Vector2i(x, y + 1))
-				_put(deco, dst, ["wall_face" if below != "W" and y + 1 < map.height() else "wall_top"])
+				var face := below != "W" and below != "Y" and y + 1 < map.height()
+				if c == "Y":
+					_put(deco, dst, ["board_%d" % (_hash(x, y, 13) % 2)])
+				else:
+					_put(deco, dst, [pre + ("wall_face" if face else "wall_top")])
 				continue
-			_put(ground, dst, ["floor_wood_%d" % (_hash(x, y, 11) % 2)])
+			_put(ground, dst, [("lab_floor_%d" if lab else "floor_wood_%d") % (_hash(x, y, 11) % 2)])
 			match c:
 				"X":
 					_put(deco, dst, ["exit_mat"])
 				"r":
 					_put(deco, dst, ["rug"])
 				"E":
-					var head := map.tile_at(Vector2i(x, y - 1)) != "E"
-					_put(deco, dst, ["bed_head" if head else "bed_foot"])
+					if not consumed.has(here):
+						_claim(consumed, x, y, 2, 2)
+						_put(deco, _sized_dst("bed", x, y), ["bed"])
 				"Q":
-					_put(deco, dst, ["table"])
+					_put(deco, dst, ["lab_micro" if lab else "table"])
 				"K":
-					_put(deco, dst, ["bookshelf"])
+					_put(deco, dst, ["lab_shelf" if lab else "bookshelf"])
 				"P":
 					_put(deco, dst, ["plant"])
 				"C":
-					_put(deco, dst, ["counter"])
+					_put(deco, dst, ["lab_bench" if lab else "counter"])
 				"M":
-					_put(deco, dst, ["machine"])
+					_put(deco, dst, ["lab_machine" if lab else "machine"])
+				"G":
+					_put(deco, dst, ["lab_tube"])
 
 
 # ---------------------------------------------------------------- respaldo
@@ -287,13 +301,13 @@ func _draw() -> void:
 					col = Color(0.55, 0.38, 0.22)
 				"T", "b":
 					col = Color(0.12, 0.42, 0.18)
-				"H", "I", "J", "L", "D":
+				"H", "I", "Z", "L", "D":
 					col = Color(0.75, 0.30, 0.25)
-				"W":
+				"W", "Y":
 					col = Color(0.29, 0.23, 0.32)
 				"_", "r", "X":
 					col = Color(0.79, 0.57, 0.36)
-				"E", "Q", "K", "P", "C", "M":
+				"E", "Q", "K", "P", "C", "M", "G":
 					col = Color(0.55, 0.40, 0.28)
 				"F", "S":
 					col = Color(0.60, 0.42, 0.25)

@@ -37,7 +37,7 @@ func host(port: int = DEFAULT_PORT) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_CLIENTS)
 	if err != OK:
-		session_failed.emit("No se pudo abrir el puerto %d (codigo %d). ¿Hay otra partida abierta en este dispositivo?" % [port, err])
+		session_failed.emit("No se pudo abrir el puerto %d (código %d). ¿Hay otra partida abierta en este dispositivo?" % [port, err])
 		return
 	multiplayer.multiplayer_peer = peer
 	active = true
@@ -48,7 +48,7 @@ func host(port: int = DEFAULT_PORT) -> void:
 func join(address: String, port: int = DEFAULT_PORT) -> void:
 	address = address.strip_edges()
 	if address.is_empty():
-		session_failed.emit("Escribe la IP del anfitrion.")
+		session_failed.emit("Escribe la IP del anfitrión.")
 		return
 	_close_peer()
 	_reconnecting = false
@@ -57,7 +57,7 @@ func join(address: String, port: int = DEFAULT_PORT) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
-		session_failed.emit("No se pudo iniciar la conexion (codigo %d). Revisa la IP." % err)
+		session_failed.emit("No se pudo iniciar la conexión (código %d). Revisa la IP." % err)
 		return
 	multiplayer.multiplayer_peer = peer
 	_joining = true
@@ -106,7 +106,7 @@ func _fail(reason: String) -> void:
 
 func _on_join_timeout(peer: ENetMultiplayerPeer) -> void:
 	if _joining and multiplayer.multiplayer_peer == peer:
-		_fail("Tiempo de espera agotado. Comprueba la IP, que ambos esten en la misma Wi-Fi y que el anfitrion ya haya creado la partida.")
+		_fail("Tiempo de espera agotado. Comprueba la IP, que ambos estén en la misma Wi-Fi y que el anfitrión ya haya creado la partida.")
 
 
 func _on_connected_to_server() -> void:
@@ -124,12 +124,12 @@ func _on_connected_to_server() -> void:
 func _on_connection_failed() -> void:
 	if _reconnecting:
 		return   # el temporizador de reintentos se encarga
-	_fail.call_deferred("No se pudo conectar con el anfitrion.")
+	_fail.call_deferred("No se pudo conectar con el anfitrión.")
 
 
 func _on_server_disconnected() -> void:
 	if is_host or last_address.is_empty():
-		leave.call_deferred("Se perdio la conexion con el anfitrion.")
+		leave.call_deferred("Se perdió la conexión con el anfitrión.")
 		return
 	_start_reconnect.call_deferred()
 
@@ -148,7 +148,7 @@ func _try_reconnect(attempt: int, token: int) -> void:
 	if not _reconnecting or token != _retry_token:
 		return
 	if attempt >= MAX_RETRIES:
-		leave("No se pudo volver con el anfitrion. Tu progreso esta guardado en su dispositivo.")
+		leave("No se pudo volver con el anfitrión. Tu progreso está guardado en su dispositivo.")
 		return
 	var p := multiplayer.multiplayer_peer
 	if p != null and not (p is OfflineMultiplayerPeer):

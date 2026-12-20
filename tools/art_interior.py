@@ -185,6 +185,172 @@ def machine():
     return im
 
 
+# ------------------------------------------------------------------ cama doble 2x2 (32x32)
+def bed_double():
+    im = Img(32, 32)
+    im.ellipse(16, 30, 15, 2, SHADOW)
+    # marco
+    im.rect(1, 0, 30, 31, WOOD_DK)
+    im.rect(1, 0, 30, 5, WOOD)
+    im.hline(1, 0, 30, WOOD_LT)
+    # colchon y sabana
+    im.rect(3, 5, 26, 24, C("f0e8d8"))
+    # dos almohadas
+    for px in (5, 17):
+        im.rect(px, 6, 10, 7, C("ffffff"))
+        im.hline(px, 12, 10, C("d9d2c2"))
+        im.vline(px + 9, 6, 7, C("e4ded0"))
+    # manta con franja
+    im.rect(3, 15, 26, 14, C("d9534f"))
+    im.hline(3, 15, 26, C("f08a80"))
+    im.rect(3, 18, 26, 2, C("b23a3a"))
+    for x in range(4, 28, 4):
+        im.vline(x, 21, 7, C("b23a3a"))
+    # pie de cama
+    im.rect(1, 28, 30, 3, WOOD_DK)
+    im.hline(1, 28, 30, WOOD)
+    im.rect(1, 25, 3, 6, WOOD)
+    im.rect(28, 25, 3, 6, WOOD)
+    im.outline(color=NAVY)
+    return im
+
+
+# ------------------------------------------------------------------ laboratorio
+LAB_FLOOR, LAB_FLOOR_DK, LAB_FLOOR_LT = C("dfe6f0"), C("b9c6da"), C("f6f9ff")
+LAB_WALL, LAB_WALL_DK = C("cfdaea"), C("98a8c4")
+LAB_ACC = C("4e72b8")
+
+
+def lab_floor(v=0):
+    im = Img(T, T, LAB_FLOOR)
+    im.hline(0, 0, T, LAB_FLOOR_DK)
+    im.vline(0, 0, T, LAB_FLOOR_DK)
+    im.hline(1, 1, T - 1, LAB_FLOOR_LT)
+    im.vline(1, 1, T - 1, LAB_FLOOR_LT)
+    if v:
+        for x in range(3, 13, 3):
+            im.put(x, 8, LAB_FLOOR_DK)
+    return im
+
+
+def lab_wall_top():
+    im = Img(T, T, C("5e6f90"))
+    im.hline(0, 0, T, C("8a9cc0"))
+    im.hline(0, T - 1, T, C("3a4868"))
+    return im
+
+
+def lab_wall_face():
+    im = Img(T, T, LAB_WALL)
+    im.hline(0, 0, T, LAB_WALL_DK)
+    im.vline(0, 1, 10, LAB_WALL_DK)
+    im.vline(8, 1, 10, LAB_WALL_DK)
+    for y in (3, 7):
+        im.hline(1, y, 7, C("e4ecf8"))
+        im.hline(9, y, 7, C("e4ecf8"))
+    im.rect(0, 11, T, 5, LAB_ACC)
+    im.hline(0, 11, T, C("7c9ee0"))
+    im.hline(0, 15, T, C("2f4a8c"))
+    return im
+
+
+def board(v):
+    im = lab_wall_face()
+    im.rect(1, 1, 14, 10, C("5a4630"))
+    im.rect(2, 2, 12, 8, C("f4f7fb"))
+    if v == 0:
+        im.hline(3, 4, 8, C("4e72b8"))
+        im.hline(3, 6, 6, C("d9534f"))
+        im.disc(11, 7, 1.6, C("49a06a"))
+    else:
+        for i in range(4):
+            im.put(3 + i * 2, 8 - i, C("d9534f"))
+        im.hline(3, 8, 9, C("4e72b8"))
+        im.vline(3, 3, 6, C("4e72b8"))
+    im.hline(2, 10, 12, C("c9a04c"))
+    im.outline(color=None, factor=0.5) if False else None
+    return im
+
+
+def lab_bench():
+    im = Img(T, T)
+    im.rect(0, 5, T, 11, C("c4cde0"))
+    im.rect(0, 5, T, 3, C("eef2fa"))
+    im.hline(0, 5, T, C("ffffff"))
+    im.hline(0, 7, T, C("8a9cc0"))
+    im.rect(0, 12, T, 4, C("6f7fa0"))
+    im.vline(7, 12, 4, C("4a5a7a"))
+    im.vline(8, 12, 4, C("4a5a7a"))
+    # matraz y probeta
+    im.rect(3, 1, 4, 4, C("e8f4ff"))
+    im.rect(4, 3, 2, 2, C("49d6b4"))
+    im.rect(10, 0, 2, 5, C("e8f4ff"))
+    im.rect(10, 2, 2, 3, C("e0607a"))
+    im.outline(color=NAVY)
+    return im
+
+
+def lab_micro():
+    im = Img(T, T)
+    im.ellipse(8, 14, 7, 2, SHADOW)
+    im.rect(1, 8, 14, 3, C("c4cde0"))
+    im.hline(1, 8, 14, C("ffffff"))
+    im.rect(3, 11, 2, 4, C("6f7fa0"))
+    im.rect(11, 11, 2, 4, C("6f7fa0"))
+    im.rect(5, 6, 6, 2, C("5e6a82"))
+    im.rect(6, 1, 3, 6, C("333c52"))
+    im.rect(6, 1, 3, 1, C("8c97ad"))
+    im.rect(9, 5, 2, 2, C("8c97ad"))
+    im.outline(color=NAVY)
+    return im
+
+
+def lab_shelf():
+    im = Img(T, T)
+    im.rect(1, 0, 14, 15, C("6f7fa0"))
+    im.rect(2, 1, 12, 13, C("2a3350"))
+    for row in range(3):
+        y0 = 2 + row * 4
+        for i, col in enumerate((C("49d6b4"), C("e0607a"), C("f4cf4a"), C("7c9ee0"))):
+            x = 3 + i * 3
+            im.rect(x, y0, 2, 3, col)
+            im.put(x, y0, shade(col, 1.4))
+        im.hline(2, y0 + 3, 12, C("8c97ad"))
+    im.outline(color=NAVY)
+    return im
+
+
+def lab_tube():
+    im = Img(T, T)
+    im.ellipse(8, 14, 6, 2, SHADOW)
+    im.rect(3, 12, 10, 3, C("5e6a82"))
+    im.rect(3, 1, 10, 3, C("5e6a82"))
+    im.rect(4, 4, 8, 8, C("a8f0d8"))
+    im.rect(4, 4, 2, 8, C("d4fff0"))
+    im.rect(10, 4, 2, 8, C("49c4a0"))
+    for (x, y) in ((7, 9), (8, 7), (7, 5), (9, 10)):
+        im.put(x, y, C("ffffff"))
+    im.outline(color=NAVY)
+    return im
+
+
+def lab_machine():
+    im = Img(T, T)
+    im.ellipse(8, 14, 7, 2, SHADOW)
+    im.rect(1, 0, 14, 14, C("5e6a82"))
+    im.rect(1, 0, 14, 2, C("8c97ad"))
+    im.rect(3, 3, 10, 6, C("101a2e"))
+    im.rect(4, 4, 8, 4, C("2f6fd0"))
+    for x in range(4, 12, 2):
+        im.vline(x, 5 + (x // 2) % 3, 3 - (x // 2) % 3, C("b8e0ff"))
+    im.rect(3, 10, 2, 2, C("e0503c"))
+    im.rect(6, 10, 2, 2, C("49d6b4"))
+    im.rect(9, 10, 4, 2, C("f4cf4a"))
+    im.hline(1, 13, 14, C("3a4868"))
+    im.outline(color=NAVY)
+    return im
+
+
 def build():
     out = {
         "floor_wood_0": floor_wood(0),
@@ -200,5 +366,18 @@ def build():
         "plant": plant(),
         "counter": counter(),
         "machine": machine(),
+        "bed": bed_double(),
+        "lab_floor_0": lab_floor(0),
+        "lab_floor_1": lab_floor(1),
+        "lab_wall_top": lab_wall_top(),
+        "lab_wall_face": lab_wall_face(),
+        "board_0": board(0),
+        "board_1": board(1),
+        "lab_bench": lab_bench(),
+        "lab_micro": lab_micro(),
+        "lab_shelf": lab_shelf(),
+        "lab_tube": lab_tube(),
+        "lab_machine": lab_machine(),
     }
+    del out["bed_head"], out["bed_foot"]
     return out

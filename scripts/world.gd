@@ -28,6 +28,9 @@ var _dialog: DialogBox
 var _dialog_npc := -1
 var _fade: ColorRect
 var _banner: Label
+var _picker: BodyPicker = null
+var _picked := false                # ya elegi mi aspecto (esperando que el servidor lo confirme)
+var _view_body: Dictionary = {}     # peer_id -> aspecto que se esta mostrando
 
 
 func _ready() -> void:
@@ -200,6 +203,11 @@ func _build_hud() -> void:
 	_dialog.closed.connect(_on_dialog_closed)
 	root.add_child(_dialog)
 
+	_picker = BodyPicker.new()
+	_picker.visible = false
+	_picker.chosen.connect(_on_body_chosen)
+	root.add_child(_picker)
+
 	_fade = ColorRect.new()
 	_fade.color = Color(0.03, 0.04, 0.08)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -238,7 +246,7 @@ func _build_reconnect_layer(root: Control) -> void:
 
 func _on_reconnecting(attempt: int, max_attempts: int) -> void:
 	_reconnect_layer.visible = true
-	_reconnect_label.text = "Se perdio la conexion.\nReconectando… (intento %d de %d)\nTu personaje te espera." % [attempt, max_attempts]
+	_reconnect_label.text = "Se perdió la conexión.\nReconectando… (intento %d de %d)\nTu personaje te espera." % [attempt, max_attempts]
 
 
 func _on_reconnected() -> void:
@@ -286,13 +294,26 @@ func _sync_roster() -> void:
 		if not _views.has(id):
 			var info: Dictionary = Game.roster[id]
 			var v := PlayerView.new()
-			v.setup(id, str(info["name"]), PlayerView.color_for(int(info["color"])), id == my_id, int(info["color"]))
+			var body := int(info.get("body", -1))
+			v.setup(id, str(info["name"]), PlayerView.color_for(int(info["color"])), id == my_id, int(info["color"]), body)
 			_players_root.add_child(v)
 			_views[id] = v
+			_view_body[id] = body
 	for id in _views.keys():
 		if not Game.roster.has(id):
 			_views[id].queue_free()
 			_views.erase(id)
+			_view_body.erase(id)
+		else:
+			var nb := int((Game.roster[id] as Dictionary).get("body", -1))
+			if int(_view_body.get(id, -1)) != nb:
+				_view_body[id] = nb
+				(_views[id] as PlayerView).set_body(nb)
+	# Si aun no elegi mi aspecto, se muestra el selector (una sola vez por mundo).
+	if Game.roster.has(my_id) and int((Game.roster[my_id] as Dictionary).get("body", -1)) < 0 and not _picker.visible and not _picked:
+		_picker.setup(int((Game.roster[my_id] as Dictionary).get("slot", 0)))
+		_touch.reset()
+		_picker.visible = true
 	_update_status()
 
 
@@ -348,7 +369,7 @@ func _enter_map(idx: int) -> void:
 		var nd: Dictionary = n
 		var tile: Vector2i = nd["tile"]
 		var nv := PlayerView.new()
-		nv.setup_npc(str(nd["name"]), int(nd["sprite"]))
+		nv.setup_npc(str(nd["name"]), str(nd["sprite"]))
 		nv.map = _map
 		_players_root.add_child(nv)
 		nv.apply_state(Vector2(tile * MapData.TILE), nd["facing"], false)
@@ -364,7 +385,7 @@ func _enter_map(idx: int) -> void:
 
 
 func _slot_names() -> Dictionary:
-	var names := {"anfitrion": "Anfitrion", "invitado": "Invitado"}
+	var names := {"anfitrion": "Anfitrión", "invitado": "Invitado"}
 	for id in Game.roster:
 		var info: Dictionary = Game.roster[id]
 		if int(info.get("slot", -1)) == 0:
@@ -384,8 +405,16 @@ func _show_banner(text: String) -> void:
 
 # ---------------------------------------------------------------- interaccion
 
+func _on_body_chosen(body: int) -> void:
+	_picked = true
+	_picker.visible = false
+	for c in _picker.get_children():
+		c.queue_free()
+	Game.choose_body(body)
+
+
 func _on_a_pressed() -> void:
-	if is_instance_valid(_battle_view):
+	if is_instance_valid(_battle_view) or _picker.visible:
 		return
 	if _dialog.is_open():
 		_dialog.advance()
@@ -400,7 +429,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
-	if is_instance_valid(_battle_view) or _dialog.is_open():
+	if is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible:
 		return
 	_touch.reset()
 	if npc_index >= 0 and npc_index < _npc_views.size() and face != Vector2i.ZERO:
@@ -417,8 +446,8 @@ func _on_dialog_closed() -> void:
 
 
 func _update_status() -> void:
-	var role := "Anfitrion" if Net.is_host else "Invitado"
-	var partner := "companero conectado" if Game.partner_connected() else "esperando companero…"
+	var role := "Anfitrión" if Net.is_host else "Invitado"
+	var partner := "compañero conectado" if Game.partner_connected() else "esperando compañero…"
 	var text := "%s · %s" % [role, partner]
 	if not Game.world_name.is_empty():
 		var st: Dictionary = Game.world_stats
@@ -470,7 +499,7 @@ func _process(_delta: float) -> void:
 	if _sent_for_id != my_id and _views.has(my_id):
 		_sent_for_id = my_id
 		_last_dir = Vector2i(99, 99)
-	var blocked := is_instance_valid(_battle_view) or _dialog.is_open()
+	var blocked := is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible
 	var dir := Vector2i.ZERO if blocked else _read_direction()
 	if dir != _last_dir:
 		_last_dir = dir

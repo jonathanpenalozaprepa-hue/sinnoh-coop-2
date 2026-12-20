@@ -53,7 +53,7 @@ static func _read(path: String) -> Dictionary:
 		return {"ok": false, "world": {}, "error": "No existe."}
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
-		return {"ok": false, "world": {}, "error": "El archivo esta vacio."}
+		return {"ok": false, "world": {}, "error": "El archivo está vacío."}
 	var parsed: Variant = JSON.parse_string(text)
 	return WorldSave.sanitize(parsed)
 
@@ -61,7 +61,7 @@ static func _read(path: String) -> Dictionary:
 ## Devuelve {"ok", "world", "error", "recovered"}; "recovered" es true si se uso la copia .bak.
 static func load_world(world_id: String) -> Dictionary:
 	if not WorldSave.valid_id(world_id):
-		return {"ok": false, "world": {}, "error": "Identificador no valido.", "recovered": false}
+		return {"ok": false, "world": {}, "error": "Identificador no válido.", "recovered": false}
 	var res := _read(path_of(world_id))
 	res["recovered"] = false
 	if bool(res["ok"]):

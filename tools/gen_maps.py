@@ -10,7 +10,8 @@ Los .tmj se pueden abrir y editar en Tiled (https://www.mapeditor.org). El juego
 Cada casilla de la capa "terreno" es un patron de la leyenda (su propiedad "char" dice que es).
 La capa "objetos" tiene rectangulos de 32x32 con un tipo:
   door   puerta/salida:  destino, destino_x, destino_y, mira (arriba|abajo|izquierda|derecha)
-  npc    personaje:      nombre, sprite (0-3), mira, texto (una pagina por linea)
+  npc    personaje:      nombre, sprite (clave: kid_m kid_f old_m old_f man woman worker assistant prof
+                         rival_m rival_f), mira, texto (una pagina por linea)
   sign   cartel:         texto
   spawn  inicio:         jugador (0 = anfitrion, 1 = invitado)
 En los textos se puede usar {jugador}, {companero}, {anfitrion} e {invitado}.
@@ -45,27 +46,31 @@ LEGEND = [
     ("S", "Cartel (bloquea, se lee)", "8d5c34"),
     ("H", "Casa roja 4x3 (bloquea)", "cb4a3d"),
     ("I", "Casa azul 4x3 (bloquea)", "466ab5"),
-    ("J", "Casa verde 4x3 (bloquea)", "3f9a5b"),
+    ("Z", "Laboratorio de piedra 6x4 (bloquea)", "8a8a9c"),
     ("L", "Casa ocre 4x3 (bloquea)", "d6963a"),
     ("D", "Puerta de casa (parte de la casa, transitable)", "5e3c24"),
     ("W", "Pared interior (bloquea)", "4a3a52"),
     ("_", "Suelo de madera", "c9915b"),
     ("r", "Alfombra", "4e72b8"),
     ("X", "Salida interior (transitable)", "b9473c"),
-    ("E", "Cama (bloquea)", "d9534f"),
+    ("E", "Cama doble 2x2 (bloquea)", "d9534f"),
     ("Q", "Mesa (bloquea)", "a56b3a"),
     ("K", "Librero (bloquea)", "3b2616"),
     ("P", "Planta (bloquea)", "4fa457"),
     ("C", "Mostrador (bloquea)", "cf9358"),
     ("M", "Maquina (bloquea)", "8c93a8"),
+    ("G", "Tubo de cultivo del laboratorio (bloquea)", "49d6b4"),
+    ("Y", "Pizarra en la pared (bloquea)", "f4f7fb"),
 ]
+SPRITES = ["kid_m", "kid_f", "old_m", "old_f", "man", "woman", "worker", "assistant", "prof", "rival_m", "rival_f"]
 WALKABLE = ".,=fBD_rX"
-HOUSES = {"H": "red", "I": "blue", "J": "green", "L": "ochre"}
+HOUSES = {"H": "red", "I": "blue", "L": "ochre"}
 
 
 class Map:
-    def __init__(self, mid, name, kind, w, h, fill):
+    def __init__(self, mid, name, kind, w, h, fill, theme=""):
         self.id, self.name, self.kind, self.w, self.h = mid, name, kind, w, h
+        self.theme = theme
         self.g = [[fill] * w for _ in range(h)]
         self.objects = []
 
@@ -97,6 +102,15 @@ class Map:
         self.set(x + 1, y + 2, "D")
         self.set(x + 2, y + 2, "D")
 
+    def lab(self, x, y):
+        """Laboratorio 6x4 con puerta doble en la fila de abajo (columnas 2 y 3)."""
+        self.fill(x, y, x + 5, y + 3, "Z")
+        self.set(x + 2, y + 3, "D")
+        self.set(x + 3, y + 3, "D")
+
+    def bed(self, x, y):
+        self.fill(x, y, x + 1, y + 1, "E")
+
 
 def text(*pages):
     return "\n".join(pages)
@@ -115,9 +129,12 @@ def build_pueblo():
     m.fill(14, 12, 15, 20, "=")                # baja hacia la casa vecina
     m.fill(8, 19, 15, 20, "=")
     # casas (la puerta mira al sur)
-    houses = [("H", 6, 5), ("I", 15, 5), ("J", 27, 5), ("L", 7, 16)]
+    houses = [("H", 6, 5), ("I", 15, 5), ("Z", 26, 4), ("L", 7, 16)]
     for ch, x, y in houses:
-        m.house(x, y, ch)
+        if ch == "Z":
+            m.lab(x, y)
+        else:
+            m.house(x, y, ch)
     for x0 in (7, 16, 28):
         m.fill(x0, 8, x0 + 1, 9, "=")
     # estanque
@@ -149,21 +166,32 @@ def build_pueblo():
         (30, 9): text("LABORATORIO DEL PROF. ALMENDRA", "Estudio de criaturas y su entrenamiento."),
         (11, 18): text("Casa de la Abuela Rosa."),
         (21, 9): text("PUEBLO BRISA", "«Donde el viento trae aventuras.»"),
-        (36, 9): text("RUTA 1  →", "Camino cerrado por obras.", "Muy pronto podran seguir su viaje."),
+        (36, 9): text("RUTA 1  →", "Camino cerrado por obras.", "Muy pronto podrán seguir su viaje."),
         (29, 17): text("¡Cuidado! Hierba alta.", "Pueden aparecer criaturas salvajes."),
     }
     for (x, y), t in signs.items():
         m.set(x, y, "S")
         m.obj("sign", x, y, texto=t)
     # personajes
-    m.obj("npc", 20, 13, "Lia", sprite=3, mira="abajo", texto=text(
+    m.obj("npc", 21, 13, "Lía", sprite="kid_f", mira="abajo", texto=text(
         "¡Hola, {jugador}!", "Dicen que en el estanque viven criaturas de agua.",
-        "Pero la Ruta 1 esta cerrada, asi que por ahora solo podemos mirar."))
-    m.obj("npc", 34, 12, "Tomas", sprite=5, mira="izquierda", texto=text(
-        "Estamos arreglando la Ruta 1.", "Cuando terminemos, podran salir del pueblo.",
+        "Pero la Ruta 1 está cerrada, así que por ahora solo podemos mirar."))
+    m.obj("npc", 34, 12, "Tomás", sprite="worker", mira="izquierda", texto=text(
+        "Estamos arreglando la Ruta 1.", "Cuando terminemos, podrán salir del pueblo.",
         "Mientras tanto, practiquen en la hierba alta del sur."))
-    m.obj("npc", 12, 13, "Rafa", sprite=0, mira="abajo", texto=text(
-        "¡{companero} y tu forman buen equipo!", "Aqui los combates son de dos contra dos: coordinense."))
+    m.obj("npc", 12, 13, "Rafa", sprite="kid_m", mira="abajo", texto=text(
+        "¡{companero} y tú forman buen equipo!", "Aquí los combates son de dos contra dos: coordínense."))
+    m.obj("npc", 24, 12, "Don Mateo", sprite="old_m", mira="derecha", texto=text(
+        "Hace cuarenta años que paseo junto a este estanque.",
+        "Antes de que existieran los caminos, el viento guiaba a los viajeros.",
+        "Cuídense mucho, muchachos."))
+    m.obj("npc", 16, 13, "Dante", sprite="rival_m", mira="abajo", texto=text(
+        "¡Ah, ustedes son los nuevos!", "Soy Dante, y ella es mi hermana Dalia.",
+        "Somos gemelos y vamos a ser los mejores entrenadores de la región.",
+        "Cuando salgan del pueblo, ¡nos veremos en combate!"))
+    m.obj("npc", 18, 13, "Dalia", sprite="rival_f", mira="abajo", texto=text(
+        "Yo soy Dalia.", "Dante y yo siempre vamos juntos: él ataca y yo lo cubro.",
+        "Ustedes también son dos, ¿verdad? Veremos quién se coordina mejor."))
     # inicio de los jugadores (frente a su casa)
     m.obj("spawn", 7, 9, jugador=0)
     m.obj("spawn", 16, 9, jugador=1)
@@ -171,8 +199,8 @@ def build_pueblo():
 
 
 # --------------------------------------------------------------- interiores
-def room(mid, name, w, h):
-    m = Map(mid, name, "interior", w, h, "W")
+def room(mid, name, w, h, theme="casa"):
+    m = Map(mid, name, "interior", w, h, "W", theme)
     m.fill(1, 2, w - 2, h - 2, "_")
     cx = w // 2 - 1
     m.set(cx, h - 1, "X")
@@ -184,49 +212,53 @@ def build_interiors():
     out = {}
 
     m, cx = room("casa_roja", "Casa de {anfitrion}", 12, 9)
-    m.set(2, 2, "E"); m.set(2, 3, "E")
+    m.bed(2, 2)
     m.set(5, 2, "K"); m.set(6, 2, "K"); m.set(10, 2, "P"); m.set(8, 4, "Q")
     m.fill(4, 5, 7, 6, "r")
-    m.obj("npc", 9, 6, "Mama", sprite=2, mira="izquierda", texto=text(
-        "¡Hola, {jugador}! Estas en tu casa.", "El Profesor Almendra quiere ver a {anfitrion} y a {invitado}.",
-        "Esta en el laboratorio, al otro lado de la calle."))
+    m.obj("npc", 9, 6, "Mamá", sprite="woman", mira="izquierda", texto=text(
+        "¡Hola, {jugador}! Estás en tu casa.", "El Profesor Almendra quiere ver a {anfitrion} y a {invitado}.",
+        "Está en el laboratorio, al otro lado de la calle."))
     out["casa_roja"] = (m, cx)
 
     m, cx = room("casa_azul", "Casa de {invitado}", 12, 9)
-    m.set(9, 2, "E"); m.set(9, 3, "E")
+    m.bed(9, 2)
     m.set(2, 2, "K"); m.set(3, 2, "K"); m.set(6, 2, "P"); m.set(3, 5, "Q")
     m.fill(4, 5, 7, 6, "r")
-    m.obj("npc", 2, 6, "Papa", sprite=5, mira="derecha", texto=text(
+    m.obj("npc", 2, 6, "Papá", sprite="man", mira="derecha", texto=text(
         "Buenas, {jugador}.", "Siempre digo que dos cabezas piensan mejor que una.",
         "Lleven a sus criaturas a descansar antes de salir."))
     out["casa_azul"] = (m, cx)
 
-    m, cx = room("laboratorio", "Laboratorio", 14, 10)
-    for x in (2, 3, 4):
-        m.set(x, 2, "M")
-    for x in (9, 10, 11):
-        m.set(x, 2, "K")
-    m.set(12, 2, "P")
+    m, cx = room("laboratorio", "Laboratorio del Prof. Almendra", 16, 11, "laboratorio")
     for x in (3, 4, 5):
+        m.set(x, 1, "Y")
+    for x in (2, 3, 13):
+        m.set(x, 2, "G")
+    for x in (6, 7, 8, 9):
+        m.set(x, 2, "M")
+    for x in (10, 11):
+        m.set(x, 2, "K")
+    m.set(14, 2, "P")
+    for x in (3, 4, 5, 10, 11, 12):
         m.set(x, 5, "C")
-    m.fill(6, 6, 7, 7, "r")
-    m.set(11, 5, "Q"); m.set(11, 7, "P")
-    m.obj("npc", 8, 4, "Prof. Almendra", sprite=1 + 3, mira="abajo", texto=text(
-        "¡Bienvenidos, {anfitrion} e {invitado}!", "Soy el Profesor Almendra. Estudio a las criaturas de esta region.",
-        "Sus aventuras apenas comienzan, y deberan hacerlas juntos.",
-        "Cuando la Ruta 1 abra, vuelvan por aqui. ¡Tendre trabajo para ustedes!"))
-    m.obj("npc", 4, 6, "Nora", sprite=3, mira="arriba", texto=text(
-        "Soy Nora, la asistente.", "Las maquinas registran todo lo que sus criaturas aprenden.",
+    m.set(6, 5, "Q"); m.set(9, 5, "Q")
+    m.set(13, 8, "G"); m.set(2, 8, "P"); m.set(2, 6, "G")
+    m.obj("npc", 7, 3, "Prof. Almendra", sprite="prof", mira="abajo", texto=text(
+        "¡Bienvenidos, {anfitrion} e {invitado}!", "Soy el Profesor Almendra. Estudio a las criaturas de esta región.",
+        "Sus aventuras apenas comienzan, y deberán vivirlas juntos.",
+        "Cuando la Ruta 1 abra, vuelvan por aquí. ¡Tendré trabajo para ustedes!"))
+    m.obj("npc", 11, 7, "Nora", sprite="assistant", mira="izquierda", texto=text(
+        "Soy Nora, la asistente del profesor.", "Estas máquinas registran todo lo que aprenden sus criaturas.",
         "¡No toquen los botones rojos!"))
     out["laboratorio"] = (m, cx)
 
     m, cx = room("casa_vecina", "Casa de la Abuela Rosa", 10, 8)
-    m.set(1, 2, "E"); m.set(1, 3, "E")
+    m.bed(1, 2)
     m.set(4, 2, "K"); m.set(8, 2, "P"); m.set(6, 4, "Q")
     m.fill(3, 4, 4, 5, "r")
-    m.obj("npc", 7, 5, "Abuela Rosa", sprite=0, mira="izquierda", texto=text(
-        "Ay, ¡que visita tan agradable!", "Hace muchos anos que vivo en Pueblo Brisa.",
-        "Cuentan que antes de que existieran los caminos, el viento guiaba a los viajeros.",
+    m.obj("npc", 7, 5, "Abuela Rosa", sprite="old_f", mira="izquierda", texto=text(
+        "Ay, ¡qué visita tan agradable!", "Hace muchos años que vivo en Pueblo Brisa.",
+        "Cuando era niña, esto era solo un campo con dos casas.",
         "Cuiden bien a {companero}, {jugador}. Los buenos amigos son raros."))
     out["casa_vecina"] = (m, cx)
     return out
@@ -234,12 +266,14 @@ def build_interiors():
 
 # ------------------------------------------------------------- enlaces
 def link_doors(pueblo, houses, interiors):
-    ids = {"H": "casa_roja", "I": "casa_azul", "J": "laboratorio", "L": "casa_vecina"}
+    ids = {"H": "casa_roja", "I": "casa_azul", "Z": "laboratorio", "L": "casa_vecina"}
     for ch, x, y in houses:
         inner, cx = interiors[ids[ch]]
+        dx = 2 if ch == "Z" else 1          # columna de la primera casilla de puerta
+        dy = 3 if ch == "Z" else 2          # fila de la puerta
         for i in (0, 1):
-            pueblo.obj("door", x + 1 + i, y + 2, destino=inner.id, destino_x=cx + i, destino_y=inner.h - 2, mira="arriba")
-            inner.obj("door", cx + i, inner.h - 1, destino="pueblo", destino_x=x + 1 + i, destino_y=y + 3, mira="abajo")
+            pueblo.obj("door", x + dx + i, y + dy, destino=inner.id, destino_x=cx + i, destino_y=inner.h - 2, mira="arriba")
+            inner.obj("door", cx + i, inner.h - 1, destino="pueblo", destino_x=x + dx + i, destino_y=y + dy + 1, mira="abajo")
         inner.obj("spawn", cx, inner.h - 2, jugador=0)
         inner.obj("spawn", cx + 1, inner.h - 2, jugador=1)
 
@@ -273,6 +307,8 @@ def validate(maps):
             elif o["type"] == "npc":
                 if m.at(x, y) not in WALKABLE or m.at(x, y) in "DX":
                     errors.append("%s: el NPC %s esta en una casilla no valida" % (m.id, o["name"]))
+                if o["props"].get("sprite") not in SPRITES:
+                    errors.append("%s: el NPC %s tiene un sprite desconocido" % (m.id, o["name"]))
             elif o["type"] == "sign":
                 if m.at(x, y) != "S":
                     errors.append("%s: cartel %d,%d no esta sobre S" % (m.id, x, y))
@@ -286,6 +322,15 @@ def validate(maps):
                     errors.append("%s: %s en %d,%d sin objeto puerta" % (m.id, ch, x, y))
                 if ch == "S" and not any(o["type"] == "sign" and (o["tx"], o["ty"]) == (x, y) for o in m.objects):
                     errors.append("%s: cartel en %d,%d sin texto" % (m.id, x, y))
+        # camas dobles: bloques de 2x2; laboratorio exterior: bloque de 6x4
+        for y in range(m.h):
+            for x in range(m.w):
+                if m.at(x, y) == "E" and m.at(x - 1, y) != "E" and m.at(x, y - 1) != "E":
+                    if not all(m.at(x + i, y + j) == "E" for i in (0, 1) for j in (0, 1)):
+                        errors.append("%s: cama incompleta en %d,%d" % (m.id, x, y))
+                if m.at(x, y) == "Z" and m.at(x - 1, y) != "Z" and m.at(x, y - 1) != "Z":
+                    if not all(m.at(x + i, y + j) in ("Z", "D") for i in range(6) for j in range(4)):
+                        errors.append("%s: laboratorio incompleto en %d,%d" % (m.id, x, y))
         # alcanzabilidad: desde el inicio 0 se llega a todo lo interactuable y a todas las puertas
         s0 = [o for o in m.objects if o["type"] == "spawn"][0]
         seen = {(s0["tx"], s0["ty"])}
@@ -354,7 +399,7 @@ def to_tiled(m):
         "orientation": "orthogonal", "renderorder": "right-down", "infinite": False,
         "width": m.w, "height": m.h, "tilewidth": TILE, "tileheight": TILE,
         "nextlayerid": 3, "nextobjectid": len(objects) + 1,
-        "properties": [prop("nombre", m.name), prop("tipo", m.kind)],
+        "properties": [prop("nombre", m.name), prop("tipo", m.kind)] + ([prop("tema", m.theme)] if m.theme else []),
         "tilesets": [{
             "firstgid": 1, "name": "leyenda", "image": "leyenda.png",
             "imagewidth": cols * TILE, "imageheight": rows * TILE,

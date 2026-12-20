@@ -6,7 +6,7 @@ extends RefCounted
 ##   format, world_id, name, created, saved, revision,
 ##   stats {battles, wins, losses}, slots [slot0, slot1]
 ## Cada slot (0 = anfitrion, 1 = invitado):
-##   player_id, name, map (id del mapa donde esta), tile [x, y], facing [x, y], team [{species, level, nick}],
+##   player_id, name, body (-1 sin elegir, 0 chico, 1 chica), map (id del mapa donde esta), tile [x, y], facing [x, y], team [{species, level, nick}],
 ##   battles, wins, losses
 
 const FORMAT := 1
@@ -44,7 +44,8 @@ static func _new_slot(slot: int) -> Dictionary:
 	var spawn := MapData.get_map(MapData.DEFAULT_MAP).spawn_for(slot)
 	return {
 		"player_id": "",
-		"name": "Anfitrion" if slot == 0 else "Invitado",
+		"name": "Anfitrión" if slot == 0 else "Invitado",
+		"body": -1,
 		"map": MapData.DEFAULT_MAP,
 		"tile": [spawn.x, spawn.y],
 		"facing": [0, 1],
@@ -82,13 +83,13 @@ static func valid_id(id: String) -> bool:
 ## cualquier valor fuera de rango se corrige o el mundo se rechaza.
 static func sanitize(raw: Variant) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
-		return _fail("El archivo no es un mundo valido.")
+		return _fail("El archivo no es un mundo válido.")
 	var d: Dictionary = raw
 	if int(d.get("format", 0)) != FORMAT:
-		return _fail("Version de mundo no compatible (formato %s)." % str(d.get("format", "?")))
+		return _fail("Versión de mundo no compatible (formato %s)." % str(d.get("format", "?")))
 	var wid := str(d.get("world_id", ""))
 	if not valid_id(wid):
-		return _fail("El identificador del mundo no es valido.")
+		return _fail("El identificador del mundo no es válido.")
 	var slots_raw: Variant = d.get("slots", null)
 	if typeof(slots_raw) != TYPE_ARRAY or (slots_raw as Array).size() != 2:
 		return _fail("El mundo no tiene los dos jugadores.")
@@ -127,6 +128,7 @@ static func _sanitize_slot(raw: Variant, slot: int) -> Dictionary:
 	var pid := str(s.get("player_id", ""))
 	base["player_id"] = pid if (pid.length() <= 64 and _printable(pid)) else ""
 	base["name"] = clean_name(str(s.get("name", "")), str(base["name"]))
+	base["body"] = clampi(int(s.get("body", -1)), -1, 1)
 	var map_id := str(s.get("map", MapData.DEFAULT_MAP))
 	base["map"] = map_id if MapData.is_valid_id(map_id) else MapData.DEFAULT_MAP
 	base["tile"] = _vec2(s.get("tile", null), base["tile"])
@@ -215,6 +217,20 @@ static func release_guest_slot(world: Dictionary) -> void:
 	(slots[1] as Dictionary)["player_id"] = ""
 
 
+## Aspecto elegido por el jugador del hueco (0 = chico, 1 = chica). Solo se puede elegir una vez.
+## Devuelve true si se aplico.
+static func set_slot_body(world: Dictionary, slot: int, body: int) -> bool:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	if body < 0 or body > 1 or int(s.get("body", -1)) != -1:
+		return false
+	s["body"] = body
+	return true
+
+
+static func slot_body(world: Dictionary, slot: int) -> int:
+	return int(((world["slots"] as Array)[slot] as Dictionary).get("body", -1))
+
+
 static func set_slot_position(world: Dictionary, slot: int, map_id: String, tile: Vector2i, facing: Vector2i) -> void:
 	var s: Dictionary = (world["slots"] as Array)[slot]
 	s["map"] = map_id if MapData.is_valid_id(map_id) else MapData.DEFAULT_MAP
@@ -289,19 +305,19 @@ static func import_code(code: String) -> Dictionary:
 			clean += code[i]
 	var parts := clean.split(".", true, 3)
 	if parts.size() != 4 or parts[0] != CODE_PREFIX:
-		return _fail("Eso no parece un codigo de mundo (debe empezar por %s)." % CODE_PREFIX)
+		return _fail("Eso no parece un código de mundo (debe empezar por %s)." % CODE_PREFIX)
 	var size := int(parts[1])
 	if size <= 0 or size > 262144:
-		return _fail("El codigo esta danado (tamano no valido).")
+		return _fail("El código está dañado (tamaño no válido).")
 	var packed := Marshalls.base64_to_raw(parts[3])
 	if packed.is_empty():
-		return _fail("El codigo esta incompleto o danado.")
+		return _fail("El código está incompleto o dañado.")
 	var raw := packed.decompress(size, FileAccess.COMPRESSION_DEFLATE)
 	if raw.size() != size:
-		return _fail("El codigo esta incompleto o danado (no se pudo descomprimir).")
+		return _fail("El código está incompleto o dañado (no se pudo descomprimir).")
 	var json := raw.get_string_from_utf8()
 	if json.sha256_text().left(8) != parts[2]:
-		return _fail("El codigo no coincide con su firma: se copio mal o fue modificado.")
+		return _fail("El código no coincide con su firma: se copió mal o fue modificado.")
 	var parsed: Variant = JSON.parse_string(json)
 	var res := sanitize(parsed)
 	if bool(res["ok"]):

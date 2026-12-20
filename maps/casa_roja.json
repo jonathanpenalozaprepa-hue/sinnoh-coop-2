@@ -22,6 +22,11 @@
    "name": "tipo",
    "type": "string",
    "value": "interior"
+  },
+  {
+   "name": "tema",
+   "type": "string",
+   "value": "casa"
   }
  ],
  "tilesets": [
@@ -33,7 +38,7 @@
    "imageheight": 128,
    "tilewidth": 32,
    "tileheight": 32,
-   "tilecount": 26,
+   "tilecount": 28,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -183,12 +188,12 @@
     },
     {
      "id": 13,
-     "type": "Casa verde 4x3 (bloquea)",
+     "type": "Laboratorio de piedra 6x4 (bloquea)",
      "properties": [
       {
        "name": "char",
        "type": "string",
-       "value": "J"
+       "value": "Z"
       }
      ]
     },
@@ -260,7 +265,7 @@
     },
     {
      "id": 20,
-     "type": "Cama (bloquea)",
+     "type": "Cama doble 2x2 (bloquea)",
      "properties": [
       {
        "name": "char",
@@ -323,6 +328,28 @@
        "value": "M"
       }
      ]
+    },
+    {
+     "id": 26,
+     "type": "Tubo de cultivo del laboratorio (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "G"
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "type": "Pizarra en la pared (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Y"
+      }
+     ]
     }
    ]
   }
@@ -366,7 +393,7 @@
     17,
     18,
     21,
-    18,
+    21,
     18,
     23,
     23,
@@ -378,7 +405,7 @@
     17,
     18,
     21,
-    18,
+    21,
     18,
     18,
     18,
@@ -461,7 +488,7 @@
    "objects": [
     {
      "id": 1,
-     "name": "Mama",
+     "name": "Mamá",
      "type": "npc",
      "x": 288,
      "y": 192,
@@ -472,8 +499,8 @@
      "properties": [
       {
        "name": "sprite",
-       "type": "int",
-       "value": 2
+       "type": "string",
+       "value": "woman"
       },
       {
        "name": "mira",
@@ -483,7 +510,7 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Hola, {jugador}! Estas en tu casa.\nEl Profesor Almendra quiere ver a {anfitrion} y a {invitado}.\nEsta en el laboratorio, al otro lado de la calle."
+       "value": "¡Hola, {jugador}! Estás en tu casa.\nEl Profesor Almendra quiere ver a {anfitrion} y a {invitado}.\nEstá en el laboratorio, al otro lado de la calle."
       }
      ]
     },

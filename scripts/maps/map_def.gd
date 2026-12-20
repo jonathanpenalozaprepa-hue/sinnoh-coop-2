@@ -9,10 +9,11 @@ const WALKABLE := ".,=fBD_rX"
 var id := ""
 var display_name := ""
 var kind := "exterior"                    # "exterior" | "interior"
+var theme := ""                           # interiores: "casa" | "laboratorio"
 var rows := PackedStringArray()           # una cadena por fila; cada caracter es una casilla
 var doors: Dictionary = {}                # Vector2i -> {"map", "tile": Vector2i, "facing": Vector2i}
 var signs: Dictionary = {}                # Vector2i -> String (paginas separadas por \n)
-var npcs: Array = []                      # [{"name", "tile": Vector2i, "facing": Vector2i, "sprite": int, "text": String}]
+var npcs: Array = []                      # [{"name", "tile": Vector2i, "facing": Vector2i, "sprite": String, "text": String}]
 var spawns: Array = []                    # Vector2i por hueco de jugador (0 = anfitrion, 1 = invitado)
 
 var _npc_tiles: Dictionary = {}

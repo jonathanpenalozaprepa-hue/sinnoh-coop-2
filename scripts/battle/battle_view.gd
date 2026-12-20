@@ -133,7 +133,7 @@ func _ready() -> void:
 			_clear_menu()
 			_timer_bar.visible = false
 			_timer_label.text = ""
-			_prompt.text = "Tu eleccion ya estaba enviada.\nEsperando al companero…"
+			_prompt.text = "Tu elección ya estaba enviada.\nEsperando al compañero…"
 	else:
 		_say("¡Aparecen %s y %s!" % [_mons[2]["name"], _mons[3]["name"]])
 		_begin_choice(_deadline_total)

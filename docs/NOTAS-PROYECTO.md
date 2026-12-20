@@ -1,6 +1,6 @@
 # NOTAS DEL PROYECTO: Sinnoh Coop
 Fangame de Pokémon ambientado en Sinnoh, solo Android, con cooperativo online real para 2 jugadores.
-Versión de estas notas: **19 dic 2026 · estado: H2 (guardado) PROBADO y funciona; H4 parte 1 (Pueblo Brisa, interiores, NPC, carteles) escrito y probado con Godot headless, pendiente de probar en móviles.**
+Versión de estas notas: **19 dic 2026 · estado: H2 PROBADO; v0.6 (Pueblo Brisa) probado por el usuario sin errores; v0.7 (personajes nuevos, laboratorio, elección chico/chica) escrito y verificado con Godot, pendiente de probar en móviles.**
 
 > **Para el chat nuevo:** lee este archivo completo. Si el usuario adjunta `sinnoh-coop-H2-guardado.zip`, ese ZIP es el proyecto actual (acumulativo, trae todo). Antes de programar, confirma con el usuario cuál es el siguiente paso (sección 9). No empieces de cero ni rehagas lo que ya funciona.
 
@@ -171,3 +171,4 @@ Si algo falla: pedir captura del paso "Prueba del guardado y exportación de mun
 - **v0.5.1 (19 dic):** corregido error de sintaxis en `save_store.gd:96` que rompía el guardado ("Nuevo mundo" no hacía nada). Verificado con Godot headless. Guardado aún sin probar en móviles.
 - **v0.6 (19 dic):** Pueblo Brisa + 4 interiores (formato Tiled), puertas, cada jugador en su mapa, NPC y carteles con diálogo, botón A. ZIP: `sinnoh-coop-H4-pueblo.zip`. Pendiente probar en móviles; Ruta 1 es el siguiente paso.
 - **Entorno:** Godot 4.3 se puede descargar de GitHub en el entorno de Claude; `test_game_sim.tscn` se ejecuta como ESCENA (con `-s` los autoloads no existen).
+- **v0.7 (19 dic):** 15 diseños de personaje (art_people.py), rivales = gemelos Dante y Dalia, cada jugador elige chico/chica (campo `body` del guardado), laboratorio nuevo (cúpula de piedra + interior de laboratorio), camas 2x2, textos con ñ/tildes. ZIP: `sinnoh-coop-H4-v0.7.zip`. Sin probar en móviles. Truco: Godot con `xvfb-run` y `--rendering-driver opengl3` permite sacar capturas reales del render (ver tests/ y esta sesión).

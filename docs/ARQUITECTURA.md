@@ -207,3 +207,9 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 - Cliente (`World`): solo dibuja el mapa propio; al cambiar de mapa recrea `MapView`, mariposas (solo exteriores) y NPC, hace un fundido y muestra el nombre. La cámara se centra en mapas más pequeños que la pantalla.
 - Pruebas nuevas: `tests/test_game_sim.tscn` (se ejecuta como escena para tener los autoloads; simula un anfitrión: entrar/salir de casa, NPC bloquea, cartel, diálogo, guardado del mapa) y comprobaciones por mapa en `test_world_art.gd`/`test_save.gd`. CI: paso nuevo que falla si algún script no compila.
 - Estado: probado con Godot 4.3 headless en el entorno de desarrollo; **sin probar en móviles**.
+
+**v0.7 (personajes, laboratorio, aspecto).**
+- Arte: `tools/art_people.py` genera 15 hojas `assets/char_*.png` a partir de fichas (escala adulto/niño/anciano, peinado, ropa, accesorios). `char_<host|guest>_<m|f>` son los protagonistas; los demás se usan por clave desde los mapas (propiedad `sprite` de los NPC; claves en `PlayerView.NPC_KEYS`). `art_objects.lab_building()` (96x64), `art_interior` (cama 2x2, tema laboratorio).
+- Mapas: nuevo carácter `Z` (laboratorio 6x4, puerta en columnas 2-3 de la fila inferior), `G` (tubo) e `Y` (pizarra); `E` ahora es una cama 2x2; interiores con propiedad `tema` (`casa` | `laboratorio`). Se elimina `J`.
+- Guardado: cada hueco guarda `body` (-1 sin elegir, 0 chico, 1 chica). RPC `_s_choose_body` (solo vale una vez; el servidor valida y guarda) y `roster[id].body`. El cliente muestra `BodyPicker` si su `body` es -1.
+- Estado: probado en Godot 4.3 headless y con capturas de render real (xvfb); sin probar en móviles.

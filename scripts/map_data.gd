@@ -72,6 +72,7 @@ static func parse(map_id: String, raw: Dictionary) -> MapDef:
 	var mprops := _props(raw)
 	m.display_name = str(mprops.get("nombre", map_id))
 	m.kind = str(mprops.get("tipo", "exterior"))
+	m.theme = str(mprops.get("tema", "casa" if m.kind == "interior" else ""))
 	var w := int(raw.get("width", 0))
 	var h := int(raw.get("height", 0))
 
@@ -128,7 +129,7 @@ static func _parse_object(m: MapDef, o: Dictionary) -> void:
 				"name": str(o.get("name", "")),
 				"tile": tile,
 				"facing": MapDef.facing_from_text(str(p.get("mira", "abajo"))),
-				"sprite": clampi(int(p.get("sprite", 0)), 0, 3),
+				"sprite": str(p.get("sprite", "man")),
 				"text": str(p.get("texto", "")),
 			})
 		"spawn":

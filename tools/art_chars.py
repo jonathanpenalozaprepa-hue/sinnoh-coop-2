@@ -196,7 +196,5 @@ def sheet(index):
 
 
 def build():
-    out = {"char_host": sheet(0), "char_guest": sheet(1)}
-    for i in range(2, 6):
-        out["char_npc_%d" % (i - 2)] = sheet(i)
-    return out
+    import art_people
+    return art_people.build()

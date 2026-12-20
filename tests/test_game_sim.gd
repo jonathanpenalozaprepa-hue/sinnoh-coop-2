@@ -83,7 +83,7 @@ func _run() -> void:
 	_check(_dialogs.size() == 1, "A frente a un NPC abre un dialogo")
 	if _dialogs.size() == 1:
 		var d: Array = _dialogs[0]
-		_check(str(d[0]) == "Mama" and int(d[3]) == 0, "habla Mama")
+		_check(str(d[0]) == "Mamá" and int(d[3]) == 0, "habla Mama")
 		_check(d[2] == Vector2i.LEFT, "el NPC se gira hacia el jugador")
 		_check(not str(d[1]).contains("{"), "los marcadores {..} se reemplazan: %s" % str(d[1]).left(60))
 	_dialogs.clear()
@@ -91,6 +91,9 @@ func _run() -> void:
 	Game.request_interact()
 	await get_tree().process_frame
 	_check(_dialogs.is_empty(), "A frente a nada no abre dialogo")
+
+	# --- el texto lleva tildes y enie
+	_check(not str(d_all(room)).contains("anos "), "los dialogos usan la enie")
 
 	# --- el NPC bloquea el paso
 	_teleport("casa_roja", Vector2i(8, 6), Vector2i.RIGHT)
@@ -130,6 +133,16 @@ func _run() -> void:
 	Game._players.erase(2)
 	Game._slot_of_peer.erase(2)
 
+	# --- eleccion de chico/chica: solo una vez, se guarda y viaja en el reparto
+	_check(WorldSave.slot_body(Game._world, 0) == -1, "al empezar no hay aspecto elegido")
+	Game.choose_body(1)
+	_check(WorldSave.slot_body(Game._world, 0) == 1, "se guarda el aspecto elegido (chica)")
+	Game.choose_body(0)
+	_check(WorldSave.slot_body(Game._world, 0) == 1, "no se puede cambiar una vez elegido")
+	Game.choose_body(7)
+	_check(WorldSave.slot_body(Game._world, 0) == 1, "un valor invalido se ignora")
+	_check(int((Game.roster[1] as Dictionary).get("body", -9)) == 1, "el reparto lleva el aspecto")
+
 	# --- guardado del mapa y la posicion
 	_teleport("laboratorio", MapData.get_map("laboratorio").spawn_for(0), Vector2i.UP)
 	Game._save_player_position(1)
@@ -141,3 +154,10 @@ func _run() -> void:
 	_check(bool(res["ok"]) and WorldSave.slot_map(res["world"], 0) == "laboratorio", "al recargar sigue en el laboratorio")
 	SaveStore.delete_world(wid)
 	Net.leave("")
+
+
+func d_all(m: MapDef) -> String:
+	var out := ""
+	for n in m.npcs:
+		out += str((n as Dictionary)["text"]) + "\n"
+	return out

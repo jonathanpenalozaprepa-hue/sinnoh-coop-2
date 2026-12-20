@@ -273,6 +273,115 @@ def house(roof_key):
     return im
 
 
+
+# --------------------------------------------------------------------------
+def lab_building():
+    """Laboratorio de piedra de 96x64 (6x4 casillas): cupula central con antena, alas con tejado
+    de pizarra, puerta doble de metal con arco y ventanas altas. La puerta ocupa las columnas 36..59."""
+    im = Img(96, 64)
+    ST, ST_D, ST_L = C("b9b9c6"), C("8a8a9c"), C("dcdce8")
+    SLATE, SLATE_D, SLATE_L = C("4a5f8a"), C("34466a"), C("6f86b4")
+    METAL, METAL_D, METAL_L = C("8c97ad"), C("5e6a82"), C("c4cde0")
+    DOME, DOME_D, DOME_L = C("5d8fd0"), C("3a64a6"), C("9cc4f0")
+    # alas laterales (pared de piedra con juntas)
+    for x0, x1 in ((4, 34), (62, 92)):
+        im.rect(x0, 30, x1 - x0, 34, ST)
+        for y in range(32, 62, 6):
+            im.hline(x0, y, x1 - x0, ST_D)
+            for x in range(x0 + (3 if (y // 6) % 2 else 0), x1, 8):
+                im.vline(x, y + 1, 5, ST_D)
+        im.rect(x0, 30, x1 - x0, 2, ST_L)
+        im.rect(x0, 58, x1 - x0, 6, ST_D)
+        im.hline(x0, 58, x1 - x0, ST)
+        # tejado de pizarra
+        for y in range(18, 30):
+            inset = (30 - y) // 3
+            for x in range(x0 - 1 + inset, x1 + 1 - inset):
+                c = SLATE
+                if (y - 18) % 4 == 0:
+                    c = SLATE_L
+                elif (y - 18) % 4 == 3:
+                    c = SLATE_D
+                elif (x + (2 if ((y - 18) // 4) % 2 else 0)) % 6 == 0:
+                    c = SLATE_D
+                im.put(x, y, c)
+        # ventana alta
+        wx = x0 + 9
+        im.rect(wx - 1, 36, 14, 20, METAL_D)
+        im.rect(wx, 37, 12, 18, GLASS)
+        im.vline(wx + 6, 37, 18, METAL_D)
+        im.hline(wx, 45, 12, METAL_D)
+        for k in range(0, 5):
+            im.put(wx + 1 + k, 38 + k, GLASS_HI)
+        im.rect(wx - 2, 55, 16, 2, STONE_LIGHT)
+    # torre central
+    im.rect(30, 22, 36, 42, ST)
+    for y in range(24, 62, 6):
+        im.hline(30, y, 36, ST_D)
+        for x in range(30 + (3 if (y // 6) % 2 else 0), 66, 8):
+            im.vline(x, y + 1, 5, ST_D)
+    im.rect(30, 22, 36, 2, ST_L)
+    im.rect(30, 58, 36, 6, ST_D)
+    im.hline(30, 58, 36, ST)
+    im.vline(30, 22, 42, ST_L)
+    im.vline(65, 22, 42, ST_D)
+    # cornisa metalica
+    im.rect(28, 20, 40, 3, METAL)
+    im.hline(28, 20, 40, METAL_L)
+    im.hline(28, 22, 40, METAL_D)
+    # cupula (semicirculo de radio 18 apoyado en la cornisa)
+    for y in range(2, 20):
+        dy = 20 - y - 0.5
+        half = int((18.0 * 18.0 - dy * dy) ** 0.5)
+        for x in range(48 - half, 48 + half):
+            c = DOME
+            if x < 48 - half * 0.35:
+                c = DOME_L
+            elif x > 48 + half * 0.45:
+                c = DOME_D
+            im.put(x, y, c)
+    for y in (7, 14):
+        for x in range(30, 66):
+            if im.opaque(x, y):
+                im.put(x, y, DOME_D)
+    # rendija luminosa de la cupula
+    im.rect(43, 9, 10, 3, C("ffe9a0"))
+    im.hline(43, 9, 10, C("fff8d0"))
+    # antena
+    im.vline(47, 0, 4, METAL_D)
+    im.vline(48, 0, 4, METAL_L)
+    im.put(47, 0, C("e0503c"))
+    im.put(48, 0, C("e0503c"))
+    # placa con matraz sobre la puerta
+    im.rect(40, 26, 16, 9, METAL_D)
+    im.rect(41, 27, 14, 7, C("233a5e"))
+    im.rect(46, 28, 4, 2, C("e8f4ff"))
+    im.rect(45, 30, 6, 3, C("49d6b4"))
+    im.hline(45, 30, 6, C("b8fff0"))
+    # puerta doble con arco
+    im.rect(35, 38, 26, 26, METAL_D)
+    im.rect(36, 39, 24, 25, METAL)
+    for y in range(39, 64):
+        im.put(36, y, METAL_L)
+        im.put(59, y, METAL_D)
+    im.vline(47, 39, 25, METAL_D)
+    im.vline(48, 39, 25, METAL_D)
+    for dx in (38, 50):
+        im.rect(dx, 42, 8, 8, GLASS)
+        im.rect(dx, 42, 8, 1, METAL_D)
+        im.put(dx + 1, 43, GLASS_HI)
+        im.put(dx + 2, 44, GLASS_HI)
+        im.rect(dx, 53, 8, 8, METAL_D)
+        im.rect(dx + 1, 54, 6, 6, METAL)
+    im.rect(45, 50, 2, 3, C("f3d34f"))
+    im.rect(49, 50, 2, 3, C("f3d34f"))
+    # escalon
+    im.rect(33, 61, 30, 3, STONE_LIGHT)
+    im.hline(33, 63, 30, STONE_DARK)
+    im.outline(color=NAVY)
+    return im
+
+
 # --------------------------------------------------------------------------
 def bridge(rail_n, rail_s, end_w, end_e):
     """Pieza de puente de 16x16 (tablones a lo ancho; barandas arriba/abajo)."""
@@ -345,6 +454,7 @@ def build():
     out["house_blue"] = house("blue")
     out["house_green"] = house("green")
     out["house_ochre"] = house("ochre")
+    out["lab_building"] = lab_building()
     for n in (0, 1):
         for s in (0, 1):
             for w in (0, 1):

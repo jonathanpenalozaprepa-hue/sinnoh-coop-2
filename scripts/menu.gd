@@ -1,8 +1,8 @@
 class_name Menu
 extends Control
 ## Menu inicial. Dos pantallas:
-##   principal: tu nombre, ir a "Mundos" (ser anfitrion) o unirse por IP (invitado)
-##   mundos: lista tipo Minecraft con Jugar / Exportar / Liberar companero / Borrar, Nuevo e Importar
+##   principal: tu nombre, ir a "Mundos" (ser anfitrión) o unirse por IP (invitado)
+##   mundos: lista tipo Minecraft con Jugar / Exportar / Liberar compañero / Borrar, Nuevo e Importar
 
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -49,7 +49,7 @@ func _show_main() -> void:
 	center.add_child(box)
 
 	box.add_child(_make_label("Sinnoh Coop", 44))
-	box.add_child(_make_label("Prototipo H2 · guardado y reconexion", 20))
+	box.add_child(_make_label("Prototipo H2 · guardado y reconexión", 20))
 
 	_name_edit = LineEdit.new()
 	_name_edit.placeholder_text = "Tu nombre (opcional)"
@@ -60,7 +60,7 @@ func _show_main() -> void:
 	_name_edit.text_changed.connect(func(t: String): PlayerIdentity.save_name(t))
 	box.add_child(_name_edit)
 
-	var host_btn := _make_button("Mundos (ser anfitrion)")
+	var host_btn := _make_button("Mundos (ser anfitrión)")
 	host_btn.pressed.connect(_show_worlds)
 	box.add_child(host_btn)
 
@@ -72,7 +72,7 @@ func _show_main() -> void:
 	box.add_child(_make_label("Unirse a una partida", 22))
 
 	_ip_edit = LineEdit.new()
-	_ip_edit.placeholder_text = "IP del anfitrion, p. ej. 100.64.0.5"
+	_ip_edit.placeholder_text = "IP del anfitrión, p. ej. 100.64.0.5"
 	_ip_edit.custom_minimum_size = Vector2(0, 64)
 	_ip_edit.add_theme_font_size_override("font_size", 24)
 	_ip_edit.text = _load_last_ip()
@@ -155,7 +155,7 @@ func _show_worlds(confirm: String = "") -> void:
 
 	var worlds := SaveStore.list_worlds()
 	if worlds.is_empty():
-		list.add_child(_make_label("Aun no hay mundos. Crea uno nuevo o importa el de tu companero.", 20))
+		list.add_child(_make_label("Aún no hay mundos. Crea uno nuevo o importa el de tu compañero.", 20))
 	for w in worlds:
 		list.add_child(_world_card(w))
 
@@ -172,7 +172,7 @@ func _world_card(w: Dictionary) -> Control:
 	var name_l := _make_label(str(w["name"]), 28)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	card.add_child(name_l)
-	var info := _make_label("Combates %d · Victorias %d · Derrotas %d  |  Companero: %s  |  Guardado: %s" % [
+	var info := _make_label("Combates %d · Victorias %d · Derrotas %d  |  Compañero: %s  |  Guardado: %s" % [
 		int(st["battles"]), int(st["wins"]), int(st["losses"]), guest_text, _date_text(int(w["saved"]))], 17)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -190,7 +190,7 @@ func _world_card(w: Dictionary) -> Control:
 	exp.pressed.connect(_show_export.bind(wid))
 	btns.add_child(exp)
 	if not str(guest["player_id"]).is_empty():
-		var free := _make_button("Liberar companero", 20)
+		var free := _make_button("Liberar compañero", 20)
 		free.custom_minimum_size = Vector2(250, 54)
 		free.pressed.connect(_release_guest.bind(wid))
 		btns.add_child(free)
@@ -242,7 +242,7 @@ func _release_guest(wid: String) -> void:
 		var w: Dictionary = res["world"]
 		WorldSave.release_guest_slot(w)
 		SaveStore.save_world(w)
-		_message = "El lugar del companero quedo libre: la siguiente persona que se una lo ocupara."
+		_message = "El lugar del compañero quedó libre: la siguiente persona que se una lo ocupará."
 	_show_worlds()
 
 
@@ -273,7 +273,7 @@ func _show_export(wid: String) -> void:
 	col.add_theme_constant_override("separation", 12)
 	margin.add_child(col)
 	col.add_child(_make_label("Exportar \"%s\"" % _export_world, 32))
-	col.add_child(_make_label("Copia este codigo y mandaselo a quien quiera tener el mismo mundo (WhatsApp, etc.). Tiene tu equipo, posiciones y contadores.", 20))
+	col.add_child(_make_label("Copia este código y mándaselo a quien quiera tener el mismo mundo (WhatsApp, etc.). Tiene tu equipo, posiciones y contadores.", 20))
 	var edit := TextEdit.new()
 	edit.text = _export_text
 	edit.editable = false
@@ -290,7 +290,7 @@ func _show_export(wid: String) -> void:
 	var copy := _make_button("Copiar al portapapeles", 24)
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(_export_text)
-		_status.text = "Codigo copiado (%d caracteres)." % _export_text.length())
+		_status.text = "Código copiado (%d caracteres)." % _export_text.length())
 	row.add_child(copy)
 	var back := _make_button("Volver", 24)
 	back.pressed.connect(_show_worlds)
@@ -304,9 +304,9 @@ func _show_import() -> void:
 	col.add_theme_constant_override("separation", 12)
 	margin.add_child(col)
 	col.add_child(_make_label("Importar mundo", 32))
-	col.add_child(_make_label("Pega aqui el codigo que te mandaron (empieza por %s). Tu seras el anfitrion de ese mundo." % WorldSave.CODE_PREFIX, 20))
+	col.add_child(_make_label("Pega aquí el código que te mandaron (empieza por %s). Tú serás el anfitrión de ese mundo." % WorldSave.CODE_PREFIX, 20))
 	var edit := TextEdit.new()
-	edit.placeholder_text = "Pega el codigo del mundo…"
+	edit.placeholder_text = "Pega el código del mundo…"
 	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	edit.add_theme_font_size_override("font_size", 16)

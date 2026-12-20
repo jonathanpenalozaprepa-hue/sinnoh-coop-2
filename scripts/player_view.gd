@@ -9,8 +9,10 @@ const FRAME_W := 16
 const FRAME_H := 24
 const WALK_MS := 140
 const FEET_ROWS := 7               # filas de la hierba que tapa los pies
-const SHEETS := ["res://assets/char_host.png", "res://assets/char_guest.png"]
-const NPC_SHEETS := ["res://assets/char_npc_0.png", "res://assets/char_npc_1.png", "res://assets/char_npc_2.png", "res://assets/char_npc_3.png"]
+## Claves de los personajes no jugadores (hoja res://assets/char_<clave>.png).
+const NPC_KEYS := ["kid_m", "kid_f", "old_m", "old_f", "man", "woman", "worker", "assistant", "prof", "rival_m", "rival_f"]
+## Cuerpos elegibles de los protagonistas: 0 = chico, 1 = chica.
+const BODIES := ["m", "f"]
 const WALK_CYCLE := [1, 0, 2, 0]   # columnas de la hoja: 0 quieto, 1 paso A, 2 paso B
 
 var peer_id := 0
@@ -35,23 +37,37 @@ static func color_for(index: int) -> Color:
 	return Color(0.25, 0.55, 0.95)
 
 
-func setup(id: int, label: String, color: Color, local: bool, skin_index: int = 0) -> void:
+## Ruta de la hoja de un protagonista: hueco 0 = anfitrion, 1 = invitado; cuerpo 0 = chico, 1 = chica (-1 = aun sin elegir).
+static func sheet_path(slot: int, body: int) -> String:
+	var who := "host" if slot == 0 else "guest"
+	return "res://assets/char_%s_%s.png" % [who, BODIES[clampi(body, 0, 1)]]
+
+
+static func npc_sheet_path(key: String) -> String:
+	return "res://assets/char_%s.png" % (key if NPC_KEYS.has(key) else "man")
+
+
+func setup(id: int, label: String, color: Color, local: bool, skin_index: int = 0, body: int = -1) -> void:
 	peer_id = id
 	label_text = label
 	body_color = color
 	is_local = local
 	skin = skin_index
-	var path: String = SHEETS[skin_index % SHEETS.size()]
-	_tex = load(path) as Texture2D
+	set_body(body)
+
+
+## Cambia el aspecto (chico/chica) del protagonista.
+func set_body(body: int) -> void:
+	_tex = load(sheet_path(skin, body)) as Texture2D
 	queue_redraw()
 
 
 ## Personaje no jugador: se queda quieto y mira hacia donde diga el mapa.
-func setup_npc(label: String, sprite_index: int) -> void:
+func setup_npc(label: String, sprite_key: String) -> void:
 	peer_id = 0
 	label_text = label
 	is_local = false
-	_tex = load(str(NPC_SHEETS[clampi(sprite_index, 0, NPC_SHEETS.size() - 1)])) as Texture2D
+	_tex = load(npc_sheet_path(sprite_key)) as Texture2D
 	queue_redraw()
 
 
@@ -127,9 +143,9 @@ func _draw() -> void:
 
 	# nombre y marcador del jugador local
 	var font := ThemeDB.fallback_font
-	var name_pos := Vector2(-32.0, -ts * 0.5 - 6.0)
-	draw_string_outline(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 64.0, 12, 5, Color(0.05, 0.07, 0.16, 0.9))
-	draw_string(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 64.0, 12, Color(1.0, 0.97, 0.88))
+	var name_pos := Vector2(-64.0, -ts * 0.5 - 6.0)
+	draw_string_outline(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, 5, Color(0.05, 0.07, 0.16, 0.9))
+	draw_string(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, Color(1.0, 0.97, 0.88))
 	if is_local:
 		var bob := sin(float(ms) / 180.0) * 2.0
 		var cx := ts * 0.5

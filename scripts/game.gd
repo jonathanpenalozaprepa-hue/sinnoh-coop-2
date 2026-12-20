@@ -111,6 +111,16 @@ func my_slot() -> int:
 	return -1
 
 
+## Elegir el aspecto del protagonista (0 = chico, 1 = chica). Solo vale una vez; el servidor lo valida y lo guarda.
+func choose_body(body: int) -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		_server_choose_body(1, body)
+	else:
+		_s_choose_body.rpc_id(1, body)
+
+
 ## Boton A: leer el cartel o hablar con el personaje que tengo delante. El servidor decide.
 func request_interact() -> void:
 	if not Net.active:
@@ -207,7 +217,7 @@ func _on_peer_disconnected(id: int) -> void:
 		# No se cancela el combate: espera a que el companero vuelva con el mismo personaje.
 		_battle_paused = true
 		_pause_end_ms = Time.get_ticks_msec() + int(PAUSE_SECONDS * 1000.0)
-		_c_battle_pause.rpc("Tu companero perdio la conexion.\nEsperando a que vuelva…", PAUSE_SECONDS)
+		_c_battle_pause.rpc("Tu compañero perdió la conexión.\nEsperando a que vuelva…", PAUSE_SECONDS)
 
 
 # ---------------------------------------------------------------- servidor
@@ -280,7 +290,8 @@ func _server_broadcast_roster() -> void:
 	for id in _players:
 		var p: Dictionary = _players[id]
 		var slot := int(p["slot"])
-		r[id] = {"name": p["name"], "color": slot, "slot": slot, "team": (slots[slot] as Dictionary)["team"]}
+		r[id] = {"name": p["name"], "color": slot, "slot": slot, "team": (slots[slot] as Dictionary)["team"],
+			"body": int((slots[slot] as Dictionary).get("body", -1))}
 	_c_roster.rpc(r, str(_world.get("name", "")), _world.get("stats", {}))
 
 
@@ -302,11 +313,11 @@ func _server_hello(peer: int, player_id: String, player_name: String) -> void:
 		return
 	var pid := player_id.to_lower()
 	if not WorldSave.valid_id(pid):
-		_server_refuse(peer, "Identificador de jugador no valido.")
+		_server_refuse(peer, "Identificador de jugador no válido.")
 		return
 	var slot := WorldSave.claim_guest_slot(_world, pid, player_name)
 	if slot < 0:
-		_server_refuse(peer, "Este mundo ya tiene otro companero. El anfitrion puede liberar su lugar desde la pantalla de Mundos.")
+		_server_refuse(peer, "Este mundo ya tiene otro compañero. El anfitrión puede liberar su lugar desde la pantalla de Mundos.")
 		return
 	# Si el mismo jugador aun figura conectado por una conexion vieja (aun no detectada como caida), se reemplaza.
 	for other in _slot_of_peer.keys():
@@ -356,7 +367,7 @@ func _physics_process(delta: float) -> void:
 			_server_step_player(id, delta)
 	elif _battle_paused:
 		if now >= _pause_end_ms:
-			_abort_battle("Tu companero no volvio a tiempo. El combate se cancelo (no cuenta como derrota).")
+			_abort_battle("Tu compañero no volvió a tiempo. El combate se cancelo (no cuenta como derrota).")
 	elif now >= _battle_deadline_ms:
 		_battle_timeout()
 	_autosave_accum += delta
@@ -593,6 +604,16 @@ func _abort_battle(reason: String) -> void:
 	_c_battle_abort.rpc(reason)
 
 
+func _server_choose_body(peer: int, body: int) -> void:
+	if _world.is_empty() or not _players.has(peer):
+		return
+	var slot := int((_players[peer] as Dictionary)["slot"])
+	if WorldSave.set_slot_body(_world, slot, body):
+		_dirty = true
+		_save_now()
+		_server_broadcast_roster()
+
+
 # ---------------------------------------------------------------- interaccion (servidor)
 
 func _dialog_names(peer: int) -> Dictionary:
@@ -634,6 +655,13 @@ func _send_dialog(peer: int, speaker: String, text: String, face: Vector2i, npc_
 
 
 # ---------------------------------------------------------------- RPC
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_choose_body(body: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_server_choose_body(multiplayer.get_remote_sender_id(), body)
+
 
 @rpc("any_peer", "call_remote", "reliable")
 func _s_interact() -> void:

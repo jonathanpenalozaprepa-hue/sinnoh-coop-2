@@ -24,6 +24,7 @@ func _run() -> void:
 	_test_atlas()
 	await _test_map_view()
 	_test_characters_and_ui()
+	_test_distinct_designs()
 	print("---- %d comprobaciones, %d fallos" % [_checks, _fails])
 	quit(1 if _fails > 0 else 0)
 
@@ -46,7 +47,7 @@ func _test_one_map(map_id: String) -> void:
 		var row: String = m.rows[y]
 		_check(row.length() == w, "%s: fila %d con ancho %d (esperado %d)" % [map_id, y, row.length(), w])
 
-	var valid := "#~.,=BfbTHIJLDFS" if m.kind == "exterior" else "W_rXEQKPCM"
+	var valid := "#~.,=BfbTHILDFSZ" if m.kind == "exterior" else "W_rXEQKPCMGY"
 	var unknown := 0
 	var t_cells := 0
 	for y in h:
@@ -113,6 +114,7 @@ func _test_one_map(map_id: String) -> void:
 	for n in m.npcs:
 		var nd: Dictionary = n
 		var nt: Vector2i = nd["tile"]
+		_check(PlayerView.NPC_KEYS.has(str(nd["sprite"])), "%s: el NPC %s usa un sprite conocido (%s)" % [map_id, str(nd["name"]), str(nd["sprite"])])
 		_check("DX".contains(m.tile_at(nt)) == false and m.tile_at(nt) != "#", "%s: el NPC %s esta en suelo valido" % [map_id, str(nd["name"])])
 		_check(m.npc_index_at(nt) >= 0 and not m.is_walkable(nt), "%s: el NPC %s bloquea su casilla" % [map_id, str(nd["name"])])
 		_check(not str(nd["text"]).is_empty(), "%s: el NPC %s tiene dialogo" % [map_id, str(nd["name"])])
@@ -166,9 +168,35 @@ func _test_one_view(map_id: String) -> void:
 	mv.queue_free()
 
 
+func _test_distinct_designs() -> void:
+	# los NPC y protagonistas no son solo cambios de color: las hojas deben diferir tambien en la silueta
+	var keys: Array = []
+	for slot in 1:
+		for body in 2:
+			keys.append(PlayerView.sheet_path(slot, body))
+	for key in PlayerView.NPC_KEYS:
+		keys.append(PlayerView.npc_sheet_path(str(key)))
+	var shapes: Array = []
+	for path in keys:
+		var img := (load(str(path)) as Texture2D).get_image()
+		var sig := PackedByteArray()
+		for y in range(0, 24):
+			for x in range(0, 16):
+				sig.append(1 if img.get_pixel(x, y).a > 0.5 else 0)
+		shapes.append(sig)
+	for i in shapes.size():
+		for j in range(i + 1, shapes.size()):
+			_check(shapes[i] != shapes[j], "%s y %s tienen distinta silueta" % [str(keys[i]).get_file(), str(keys[j]).get_file()])
+
+
 func _test_characters_and_ui() -> void:
-	var sheets: Array = PlayerView.SHEETS.duplicate()
-	sheets.append_array(PlayerView.NPC_SHEETS)
+	var sheets: Array = []
+	for slot in 2:
+		for body in 2:
+			sheets.append(PlayerView.sheet_path(slot, body))
+	for key in PlayerView.NPC_KEYS:
+		sheets.append(PlayerView.npc_sheet_path(str(key)))
+	_check(sheets.size() == 4 + PlayerView.NPC_KEYS.size(), "hay una hoja por protagonista (4) y por NPC")
 	for sheet in sheets:
 		var path: String = sheet
 		var t := load(path) as Texture2D

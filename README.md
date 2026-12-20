@@ -41,6 +41,14 @@ números flotantes de daño y pantalla de resultado. Botones de al menos 84 px d
 - **Reconexión.** Si el invitado pierde la conexión, la app reintenta cada 3 s durante ~90 s y le devuelve su personaje y su sitio. Si había combate, **se congela hasta 60 s** esperando al compañero (sin contar derrota) y se reanuda en el mismo turno. Si el que se cae es el **anfitrión**, el combate en curso se pierde (el servidor es su móvil), pero el mundo y las posiciones quedan guardados.
 - Ambos móviles deben tener **la misma versión del APK** (las llamadas de red cambiaron).
 
+### Personajes, laboratorio y elección de aspecto (v0.7) — SIN PROBAR en móviles
+- **15 diseños de personaje** (no solo colores): protagonistas **chico y chica** (cada uno con colores de anfitrión rojo o de invitado azul), **Profesor Almendra**, **rivales gemelos Dante y Dalia** (siempre juntos, mismo estilo: pelo verde azulado y bufanda naranja), niño, niña, anciano (bastón y bigote), anciana (chal y falda larga), hombre, mujer, asistente de laboratorio y obrero. Se generan con `tools/art_people.py` (peinados, ropa, accesorios y proporciones distintas).
+- **Cada jugador elige chico o chica** la primera vez que entra a un mundo (pantalla de selección). Se guarda en el mundo, no se puede cambiar después y el compañero lo ve.
+- **Laboratorio nuevo:** por fuera es un edificio de piedra de 6x4 con cúpula, antena y puerta doble; por dentro tiene suelo de baldosas, pizarras, tubos de cultivo, bancos con matraces, microscopios, estantes con frascos y máquinas.
+- **Camas dobles** (2x2 casillas).
+- **Textos con Ñ y tildes** en diálogos y en la interfaz.
+- Pruebas nuevas: cada hoja de personaje tiene una silueta distinta; elección de aspecto en la simulación del servidor.
+
 ### Pueblo Brisa e interiores (v0.6, H4 parte 1) — SIN PROBAR en móviles
 - **Pueblo Brisa** (40x26, original) con 4 casas que **se pueden entrar** (casa del anfitrión, casa del invitado, laboratorio del Prof. Almendra y casa de la Abuela Rosa), estanque, hierba alta al sureste y una puerta de la Ruta 1 **cerrada por obras** (la ruta viene en el siguiente paso).
 - **Cada jugador tiene su propio mapa:** uno puede estar dentro de una casa y el otro fuera. Las puertas se cruzan caminando sobre ellas; si el compañero ocupa justo la casilla de llegada, se usa una vecina. El mapa de cada jugador se guarda en el mundo (los guardados anteriores abren en el pueblo).
