@@ -1,0 +1,30 @@
+IMAGENES DE LOS POKEMON
+=======================
+
+Aqui van los PNG de los Pokemon. Si un PNG no existe, el juego dibuja una forma provisional
+generica (la misma para todos, del color de su tipo), asi que puedes ir agregando de a poco.
+
+  assets/pokemon/front/<nombre>.png   vista de FRENTE  (la usan los rivales)
+  assets/pokemon/back/<nombre>.png    vista de ESPALDA (la usan tus Pokemon)
+
+Si solo pones el de frente, tus Pokemon tambien se veran de frente (no falla nada).
+
+NOMBRES DE ARCHIVO (minusculas, en ingles, sin espacios). Tambien vale el numero de la
+Pokedex nacional con tres cifras (por ejemplo 387.png):
+
+  bulbasaur   001      chikorita   152      treecko   252      turtwig   387
+  charmander  004      cyndaquil   155      torchic   255      chimchar  390
+  squirtle    007      totodile    158      mudkip    258      piplup    393
+
+  starly      396      bidoof      399
+
+TAMANO: una imagen cuadrada (por ejemplo 80x80). Si el PNG trae varios cuadros apilados
+hacia abajo (por ejemplo 80x160), el juego usa el primero.
+
+IMPORTANTE (derechos de autor): el repositorio de GitHub es PUBLICO. Las imagenes oficiales
+de Nintendo / Game Freak / The Pokemon Company estan protegidas; si las subes, GitHub puede
+retirar el repositorio. Si vas a usarlas, hazlo con el repositorio en PRIVADO
+(Settings -> General -> Danger Zone -> Change visibility). Todo lo demas del juego
+(mapas, personajes, dialogos, interfaz) es original.
+
+Despues de subir los PNG a GitHub, la compilacion del APK los incluye sola.

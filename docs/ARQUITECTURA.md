@@ -133,6 +133,8 @@ Los hitos siguen el orden que pediste: mapa de prueba → conectar teléfonos �
 | H5 | Base de datos Pokémon (generaciones 1–3) generada por script + estadísticas/IV/EV/naturalezas | Cálculo de estadísticas verificado contra valores conocidos |
 | H6+ | Fases 5–11 del plan original: combate completo, Megaevolución, entrenamiento, entrenadores e IA, historia cooperativa, Liga y contenido posterior, optimización y distribución | Se define al cerrar H5 |
 
+**Estado (21 dic 2026):** H0, H1 y H2 probados en móviles; H4 en curso (Pueblo Brisa y personajes probados; Ruta 201, Lago Veraz y capítulo 1 en v0.8, solo verificados en Godot headless); H5 parcial (los 14 Pokémon de la historia); H3 sin empezar.
+
 No doy fechas: dependen de cuántas horas semanales puedas dedicar y de si trabajas solo o en equipo. Lo realista es considerar H0–H3 como la base técnica y todo lo posterior como producción de contenido continua.
 
 ---
@@ -155,10 +157,13 @@ sinnoh-coop/
 │   ├── player_view.gd       # sprite de un jugador (4 direcciones, paso, sombra)
 │   ├── touch_controls.gd    # cruceta táctil multitoque
 │   ├── world/               # map_layer, tile_art (generado), pixel_ui, butterflies
-│   └── battle/              # combate 2v2: datos, motor, interfaz
-├── assets/                  # PNG generados por tools/gen_art.py
+│   ├── save/                # guardado de mundos (datos, disco, identidad)
+│   ├── story/               # historia: pasos, guion como datos, director de escenas, selector de iniciales
+│   └── battle/              # combate 2v2: motor, datos reales (dex_data), interfaz, imágenes
+├── maps/                    # mapas de Tiled (.json) generados por tools/gen_maps.py
+├── assets/                  # PNG generados por tools/gen_art.py + assets/pokemon/ (sprites del usuario)
 ├── tools/                   # generador del arte y del mapa (Python, sin dependencias)
-├── tests/                   # pruebas automáticas (motor, combate, arte y mapa)
+├── tests/                   # pruebas automáticas (motor, datos, historia, guardado, arte y mapas, servidor, pantalla de combate)
 └── docs/
     └── ARQUITECTURA.md
 ```
@@ -213,3 +218,15 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 - Mapas: nuevo carácter `Z` (laboratorio 6x4, puerta en columnas 2-3 de la fila inferior), `G` (tubo) e `Y` (pizarra); `E` ahora es una cama 2x2; interiores con propiedad `tema` (`casa` | `laboratorio`). Se elimina `J`.
 - Guardado: cada hueco guarda `body` (-1 sin elegir, 0 chico, 1 chica). RPC `_s_choose_body` (solo vale una vez; el servidor valida y guarda) y `roster[id].body`. El cliente muestra `BodyPicker` si su `body` es -1.
 - Estado: probado en Godot 4.3 headless y con capturas de render real (xvfb); sin probar en móviles.
+
+**v0.8 (H4 parte 2: Ruta 201, Lago Veraz y capítulo 1).**
+- Datos: `tools/gen_dex.py` lee los CSV de PokéAPI y escribe `scripts/battle/dex_data.gd` (14 especies: 12 iniciales + Starly + Bidoof; estadísticas base, tipos, movimientos de nivel 1 a 10; tabla de 18 tipos con Hada; ataques físicos/especiales y de bajada de estadística). `BattleData` da los accesores y `BattleEngine.setup(seed, equipo_jugadores, rivales, opciones)` admite `protect_players` (nadie baja de 1 PS: el combate de historia no se puede perder). `PokemonArt` carga `res://assets/pokemon/{front,back}/<id>.png` (nombre en inglés o número de Pokédex de 3 cifras) y, si falta, `CreatureSprite` dibuja una forma provisional genérica (igual para todas las especies, con color y emblema según el tipo). Comprobado con un paquete exportado (PCK) que las imágenes entran y cargan con `ResourceLoader` fuera de la carpeta del proyecto.
+- Mapas: `MapData.IDS` añade `ruta_201` (5) y `lago_veraz` (6) al final (el orden es el índice de red). `MapDef` añade ventanas de NPC (`desde/hasta`), texto por paso (`texto@N`), marcas visuales (`marca`), zonas (`zone`: `evento`, `paso`), puertas con `bloqueada_hasta` y tablas de encuentros (`encuentros = "especie:min-max:peso,..."`). Las salidas entre exteriores están en casillas `=` del borde (pueblo ↔ Ruta 201 ↔ Lago Veraz).
+- Historia: `scripts/story/`. `StoryData` (pasos 0–5, 12 iniciales, objetivos), `StoryScenes` (cada escena = lista de operaciones: say, each, tp, flags, fx, wait, cp, pick, twins, give, battle, step, end), `StoryDirector` (lógica pura: recorre la escena y devuelve órdenes; esperas ack/timer/pick/battle/closed; `interrupt`/`resume`/`battle_aborted`), `StarterPicker` (pantalla de elección). `Game` ejecuta las órdenes (`_story_exec`), detecta las zonas de espera (`_on_gate`) y guarda `world["story"] = {step, picks, twins}`. RPC nuevas: `_c_story_state`, `_c_scene_say`, `_c_scene_fx`, `_c_pick_open`, `_c_pick_state`, `_c_pick_close`, `_c_pick_denied`, `_c_scene_reset`, `_c_gate_wait` (servidor → clientes) y `_s_scene_ack`, `_s_pick`, `_s_battle_closed` (cliente → servidor). **Ambos móviles deben tener la misma versión.**
+- Reglas anti-errores de eventos: el servidor dirige y guarda por pasos; los eventos solo corren con los dos conectados; puerta de espera (laboratorio) y zona de reunión (lago) que esperan a los dos; controles bloqueados durante las escenas; si alguien se cae la escena se pausa y al volver sigue desde su último punto (`cp`); solo se guarda al terminar cada escena.
+- Guardado: los equipos nuevos empiezan vacíos (`WorldSave.give_starters` entrega los iniciales a nivel 5, sin repetir); un mundo nuevo empieza dentro de la casa de cada jugador; los mundos antiguos se reparan (las especies que ya no existen se descartan). Formato de mundo sin cambio de versión.
+- Encuentros: solo con los dos jugadores con equipo; tabla por mapa (Pueblo Brisa y Ruta 201: Starly y Bidoof de nivel 2 a 4).
+- Cliente (`World`): panel de objetivo, panel de espera (abajo, donde va el objetivo), aviso de pausa, fundido, destello, sacudida, título de capítulo y selector de iniciales.
+- Pruebas: `test_dex` (912), `test_story` (819; incluye recorrer los mapas paso a paso), `test_battle` (283), `test_save` (83), `test_world_art` (734), `test_game_sim` (129; servidor real con un compañero simulado por `Game._net_sink`; la red real no queda cubierta) y `test_battle_view` (11; ahora es una escena porque la vista usa `Game`). El flujo de CI las ejecuta.
+- Estado: verificado con Godot 4.3 headless y capturas de render real (xvfb); **sin probar en móviles**.
+- Nota de diseño: una primera versión de las formas provisionales tenía rasgos por tipo (hojas, llama, aleta) que recordaban a los diseños oficiales; se sustituyó por una sola forma genérica para que el juego no dependa de ningún diseño ajeno mientras el usuario no ponga sus propios PNG.

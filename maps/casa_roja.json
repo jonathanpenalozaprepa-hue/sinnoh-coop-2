@@ -510,7 +510,17 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Hola, {jugador}! Estás en tu casa.\nEl Profesor Almendra quiere ver a {anfitrion} y a {invitado}.\nEstá en el laboratorio, al otro lado de la calle."
+       "value": "El Profesor Almendra los espera en su laboratorio.\n¡Vayan juntos y no se distraigan!"
+      },
+      {
+       "name": "texto@2",
+       "type": "string",
+       "value": "Me dijeron que salieron hacia el Lago Veraz.\nTengan mucho cuidado, {jugador}."
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "¿Un maletín? ¿Y deben llevarlo hasta Pueblo Arena?\nEs un viaje largo. Abríguense y cuídense mucho los dos."
       }
      ]
     },

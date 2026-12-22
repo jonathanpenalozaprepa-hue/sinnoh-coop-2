@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ## Un mundo es un Dictionary que se guarda como JSON:
 ##   format, world_id, name, created, saved, revision,
-##   stats {battles, wins, losses}, slots [slot0, slot1]
+##   stats {battles, wins, losses}, story {step, picks, twins}, slots [slot0, slot1]
+## story: paso de la historia (ver StoryData), iniciales elegidos y los de los gemelos.
 ## Cada slot (0 = anfitrion, 1 = invitado):
 ##   player_id, name, body (-1 sin elegir, 0 chico, 1 chica), map (id del mapa donde esta), tile [x, y], facing [x, y], team [{species, level, nick}],
 ##   battles, wins, losses
@@ -25,6 +26,7 @@ static func new_world(world_name: String) -> Dictionary:
 		"saved": now,
 		"revision": 0,
 		"stats": {"battles": 0, "wins": 0, "losses": 0},
+		"story": StoryData.default_state(),
 		"slots": [_new_slot(0), _new_slot(1)],
 	}
 
@@ -34,22 +36,22 @@ static func new_id() -> String:
 	return bytes.hex_encode()
 
 
-static func default_team(slot: int) -> Array:
-	if slot == 0:
-		return [{"species": "brasin", "level": 12, "nick": ""}, {"species": "roncho", "level": 10, "nick": ""}]
-	return [{"species": "gotan", "level": 12, "nick": ""}, {"species": "folin", "level": 10, "nick": ""}]
+## Casa donde empieza cada jugador en un mundo nuevo (0 = anfitrion, 1 = invitado).
+static func home_map(slot: int) -> String:
+	return "casa_roja" if slot == 0 else "casa_azul"
 
 
 static func _new_slot(slot: int) -> Dictionary:
-	var spawn := MapData.get_map(MapData.DEFAULT_MAP).spawn_for(slot)
+	var home := home_map(slot)
+	var spawn := MapData.get_map(home).spawn_for(slot)
 	return {
 		"player_id": "",
 		"name": "Anfitrión" if slot == 0 else "Invitado",
 		"body": -1,
-		"map": MapData.DEFAULT_MAP,
+		"map": home,
 		"tile": [spawn.x, spawn.y],
-		"facing": [0, 1],
-		"team": default_team(slot),
+		"facing": [0, -1],
+		"team": [],
 		"battles": 0,
 		"wins": 0,
 		"losses": 0,
@@ -108,6 +110,7 @@ static func sanitize(raw: Variant) -> Dictionary:
 			"wins": maxi(0, int(stats_in.get("wins", 0))),
 			"losses": maxi(0, int(stats_in.get("losses", 0))),
 		},
+		"story": StoryData.sanitize(d.get("story", null)),
 		"slots": [],
 	}
 	var slots_in: Array = slots_raw
@@ -138,8 +141,7 @@ static func _sanitize_slot(raw: Variant, slot: int) -> Dictionary:
 		base["facing"] = [0, 1]
 	for k in ["battles", "wins", "losses"]:
 		base[k] = maxi(0, int(s.get(k, 0)))
-	var team: Array = _sanitize_team(s.get("team", null))
-	base["team"] = team if not team.is_empty() else default_team(slot)
+	base["team"] = _sanitize_team(s.get("team", null))
 	return base
 
 
@@ -267,11 +269,52 @@ static func slot_facing(world: Dictionary, slot: int) -> Vector2i:
 
 
 ## Los primeros combatientes de cada equipo, listos para BattleEngine.setup().
+## Devuelve {} si el jugador aun no tiene ningun Pokemon.
 static func lead_spec(world: Dictionary, slot: int) -> Dictionary:
 	var s: Dictionary = (world["slots"] as Array)[slot]
 	var team: Array = s["team"]
+	if team.is_empty():
+		return {}
 	var m: Dictionary = team[0]
 	return {"species": str(m["species"]), "level": int(m["level"])}
+
+
+static func has_team(world: Dictionary, slot: int) -> bool:
+	return not ((((world["slots"] as Array)[slot]) as Dictionary)["team"] as Array).is_empty()
+
+
+# ---------------------------------------------------------------- historia
+
+static func story(world: Dictionary) -> Dictionary:
+	return world["story"]
+
+
+static func story_step(world: Dictionary) -> int:
+	return int((world["story"] as Dictionary).get("step", 0))
+
+
+static func set_story_step(world: Dictionary, step: int) -> void:
+	(world["story"] as Dictionary)["step"] = clampi(step, 0, StoryData.LAST_STEP)
+
+
+## Entrega los iniciales (nivel 5) a los dos jugadores y guarda las elecciones. `picks` = [inicial del
+## anfitrion, inicial del invitado]; `twins` = {dante, dalia}. Devuelve false si algo no es valido.
+static func give_starters(world: Dictionary, picks: Array, twins: Dictionary) -> bool:
+	if picks.size() != 2 or not StoryData.is_starter(str(picks[0])) or not StoryData.is_starter(str(picks[1])):
+		return false
+	if str(picks[0]) == str(picks[1]):
+		return false
+	var st: Dictionary = world["story"]
+	st["picks"] = [str(picks[0]), str(picks[1])]
+	var tw := {"dante": "", "dalia": ""}
+	for k in ["dante", "dalia"]:
+		var sp := str(twins.get(k, ""))
+		tw[k] = sp if StoryData.is_starter(sp) else ""
+	st["twins"] = tw
+	for slot in 2:
+		var s: Dictionary = (world["slots"] as Array)[slot]
+		s["team"] = [{"species": str(picks[slot]), "level": StoryData.STARTER_LEVEL, "nick": ""}]
+	return true
 
 
 static func record_battle(world: Dictionary, won: bool) -> void:

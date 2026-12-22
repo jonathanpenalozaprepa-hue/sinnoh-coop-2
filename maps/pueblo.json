@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 3,
- "nextobjectid": 24,
+ "nextobjectid": 30,
  "properties": [
   {
    "name": "nombre",
@@ -22,6 +22,11 @@
    "name": "tipo",
    "type": "string",
    "value": "exterior"
+  },
+  {
+   "name": "encuentros",
+   "type": "string",
+   "value": "starly:2-4:50,bidoof:2-4:50"
   }
  ],
  "tilesets": [
@@ -381,6 +386,8 @@
     1,
     1,
     1,
+    5,
+    5,
     1,
     1,
     1,
@@ -419,10 +426,8 @@
     1,
     1,
     1,
-    1,
-    1,
-    1,
-    1,
+    5,
+    5,
     1,
     1,
     1,
@@ -461,8 +466,8 @@
     3,
     3,
     3,
-    3,
-    3,
+    5,
+    5,
     3,
     3,
     3,
@@ -483,29 +488,6 @@
     1,
     1,
     1,
-    3,
-    7,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
     3,
     7,
     3,
@@ -519,6 +501,29 @@
     3,
     3,
     3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
     1,
     1,
     1,
@@ -541,9 +546,9 @@
     3,
     3,
     3,
+    5,
+    5,
     3,
-    9,
-    9,
     3,
     3,
     3,
@@ -581,9 +586,9 @@
     13,
     13,
     3,
+    5,
+    5,
     3,
-    9,
-    9,
     3,
     3,
     3,
@@ -621,8 +626,8 @@
     13,
     13,
     3,
-    3,
-    3,
+    5,
+    5,
     3,
     3,
     9,
@@ -661,8 +666,8 @@
     16,
     13,
     3,
-    3,
-    3,
+    5,
+    5,
     3,
     3,
     9,
@@ -700,9 +705,9 @@
     5,
     5,
     8,
-    3,
-    3,
-    3,
+    11,
+    5,
+    5,
     3,
     3,
     3,
@@ -741,9 +746,9 @@
     5,
     11,
     3,
-    7,
+    5,
+    5,
     11,
-    3,
     3,
     3,
     3,
@@ -1463,7 +1468,7 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "LABORATORIO DEL PROF. ALMENDRA\nEstudio de criaturas y su entrenamiento."
+       "value": "LABORATORIO DEL PROF. ALMENDRA\nEstudio de Pokémon y su entrenamiento."
       }
      ]
     },
@@ -1489,7 +1494,7 @@
      "id": 5,
      "name": "",
      "type": "sign",
-     "x": 672,
+     "x": 704,
      "y": 288,
      "width": 32,
      "height": 32,
@@ -1507,6 +1512,24 @@
      "id": 6,
      "name": "",
      "type": "sign",
+     "x": 608,
+     "y": 256,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "RUTA 201  ↑\nAl norte: el Lago Veraz y Pueblo Arena."
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "sign",
      "x": 1152,
      "y": 288,
      "width": 32,
@@ -1517,12 +1540,12 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "RUTA 1  →\nCamino cerrado por obras.\nMuy pronto podrán seguir su viaje."
+       "value": "CAMINO DEL ESTE  →\nCerrado por obras.\nMuy pronto podrán seguir su viaje."
       }
      ]
     },
     {
-     "id": 7,
+     "id": 8,
      "name": "",
      "type": "sign",
      "x": 928,
@@ -1535,12 +1558,12 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Cuidado! Hierba alta.\nPueden aparecer criaturas salvajes."
+       "value": "¡Cuidado! Hierba alta.\nPueden aparecer Pokémon salvajes."
       }
      ]
     },
     {
-     "id": 8,
+     "id": 9,
      "name": "Lía",
      "type": "npc",
      "x": 672,
@@ -1563,12 +1586,22 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Hola, {jugador}!\nDicen que en el estanque viven criaturas de agua.\nPero la Ruta 1 está cerrada, así que por ahora solo podemos mirar."
+       "value": "¡Hola, {jugador}!\nDicen que en el estanque viven Pokémon de agua.\nPero mamá dice que no se puede salir del pueblo sin un Pokémon."
+      },
+      {
+       "name": "texto@2",
+       "type": "string",
+       "value": "¡Vi al Profesor Almendra salir hacia el norte con los gemelos!\n¿Adónde irían con tanta prisa?"
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "¡Dicen que unos Starly atacaron cerca del Lago Veraz!\n¡Qué miedo! Yo mejor me quedo en el pueblo."
       }
      ]
     },
     {
-     "id": 9,
+     "id": 10,
      "name": "Tomás",
      "type": "npc",
      "x": 1088,
@@ -1591,12 +1624,17 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "Estamos arreglando la Ruta 1.\nCuando terminemos, podrán salir del pueblo.\nMientras tanto, practiquen en la hierba alta del sur."
+       "value": "Estamos arreglando el camino del este.\nTodavía falta mucho trabajo.\nMientras tanto, practiquen en la hierba alta del sur."
+      },
+      {
+       "name": "texto@2",
+       "type": "string",
+       "value": "El camino del este sigue en obras.\nSi buscan aventuras, vayan por la Ruta 201, al norte."
       }
      ]
     },
     {
-     "id": 10,
+     "id": 11,
      "name": "Rafa",
      "type": "npc",
      "x": 384,
@@ -1620,11 +1658,16 @@
        "name": "texto",
        "type": "string",
        "value": "¡{companero} y tú forman buen equipo!\nAquí los combates son de dos contra dos: coordínense."
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "¡Ya tienen Pokémon! ¡Qué envidia!\nYo también quiero uno. ¡Y que sea fuerte!"
       }
      ]
     },
     {
-     "id": 11,
+     "id": 12,
      "name": "Don Mateo",
      "type": "npc",
      "x": 768,
@@ -1652,7 +1695,7 @@
      ]
     },
     {
-     "id": 12,
+     "id": 13,
      "name": "Dante",
      "type": "npc",
      "x": 512,
@@ -1675,12 +1718,17 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Ah, ustedes son los nuevos!\nSoy Dante, y ella es mi hermana Dalia.\nSomos gemelos y vamos a ser los mejores entrenadores de la región.\nCuando salgan del pueblo, ¡nos veremos en combate!"
+       "value": "¡Ah, aquí están! Ya terminamos de ayudar al profesor.\nCuando nos crucemos en el camino a Pueblo Arena, ¡prepárense para un combate!"
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 5
       }
      ]
     },
     {
-     "id": 13,
+     "id": 14,
      "name": "Dalia",
      "type": "npc",
      "x": 576,
@@ -1703,12 +1751,116 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "Yo soy Dalia.\nDante y yo siempre vamos juntos: él ataca y yo lo cubro.\nUstedes también son dos, ¿verdad? Veremos quién se coordina mejor."
+       "value": "Dante y yo siempre vamos juntos: él ataca y yo lo cubro.\nUstedes también son dos, ¿verdad? Veremos quién se coordina mejor."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 5
       }
      ]
     },
     {
-     "id": 14,
+     "id": 15,
+     "name": "Beto",
+     "type": "npc",
+     "x": 640,
+     "y": 64,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "worker"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Lo sentimos, jóvenes: la Ruta 201 está cerrada por seguridad.\nHay Pokémon salvajes en la hierba alta y nadie debe salir sin un compañero.\nHablen primero con el Profesor Almendra, en el laboratorio."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "name": "Nico",
+     "type": "npc",
+     "x": 672,
+     "y": 64,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "worker"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Ya lo oyeron. Hasta que el profesor lo autorice, nadie pasa."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "name": "",
+     "type": "zone",
+     "x": 896,
+     "y": 224,
+     "width": 64,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "evento",
+       "type": "string",
+       "value": "lab"
+      },
+      {
+       "name": "paso",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 18,
      "name": "",
      "type": "spawn",
      "x": 224,
@@ -1726,7 +1878,7 @@
      ]
     },
     {
-     "id": 15,
+     "id": 19,
      "name": "",
      "type": "spawn",
      "x": 512,
@@ -1744,7 +1896,7 @@
      ]
     },
     {
-     "id": 16,
+     "id": 20,
      "name": "",
      "type": "door",
      "x": 224,
@@ -1777,7 +1929,7 @@
      ]
     },
     {
-     "id": 17,
+     "id": 21,
      "name": "",
      "type": "door",
      "x": 256,
@@ -1810,7 +1962,7 @@
      ]
     },
     {
-     "id": 18,
+     "id": 22,
      "name": "",
      "type": "door",
      "x": 512,
@@ -1843,7 +1995,7 @@
      ]
     },
     {
-     "id": 19,
+     "id": 23,
      "name": "",
      "type": "door",
      "x": 544,
@@ -1876,7 +2028,7 @@
      ]
     },
     {
-     "id": 20,
+     "id": 24,
      "name": "",
      "type": "door",
      "x": 896,
@@ -1905,11 +2057,16 @@
        "name": "mira",
        "type": "string",
        "value": "arriba"
+      },
+      {
+       "name": "bloqueada_hasta",
+       "type": "int",
+       "value": 1
       }
      ]
     },
     {
-     "id": 21,
+     "id": 25,
      "name": "",
      "type": "door",
      "x": 928,
@@ -1938,11 +2095,16 @@
        "name": "mira",
        "type": "string",
        "value": "arriba"
+      },
+      {
+       "name": "bloqueada_hasta",
+       "type": "int",
+       "value": 1
       }
      ]
     },
     {
-     "id": 22,
+     "id": 26,
      "name": "",
      "type": "door",
      "x": 256,
@@ -1975,7 +2137,7 @@
      ]
     },
     {
-     "id": 23,
+     "id": 27,
      "name": "",
      "type": "door",
      "x": 288,
@@ -1999,6 +2161,72 @@
        "name": "destino_y",
        "type": "int",
        "value": 6
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "name": "",
+     "type": "door",
+     "x": 640,
+     "y": 0,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_201"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 14
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 44
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "name": "",
+     "type": "door",
+     "x": 672,
+     "y": 0,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_201"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 15
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 44
       },
       {
        "name": "mira",

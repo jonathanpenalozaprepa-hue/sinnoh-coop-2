@@ -510,7 +510,17 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "Buenas, {jugador}.\nSiempre digo que dos cabezas piensan mejor que una.\nLleven a sus criaturas a descansar antes de salir."
+       "value": "Nora avisó que el profesor los espera.\nVayan juntos, ¿de acuerdo?"
+      },
+      {
+       "name": "texto@2",
+       "type": "string",
+       "value": "Así que salieron al Lago Veraz...\nSiempre digo que dos cabezas piensan mejor que una."
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "¿Un maletín del Profesor Serbal? No suena a un simple encargo.\nEstén atentos, {jugador}."
       }
      ]
     },

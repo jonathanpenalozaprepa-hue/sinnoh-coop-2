@@ -61,7 +61,9 @@ func _test_one_map(map_id: String) -> void:
 	_check(t_cells % 4 == 0, "%s: los arboles son bloques de 2x2" % map_id)
 	if m.kind == "exterior":
 		for x in w:
-			_check(m.tile_at(Vector2i(x, 0)) == "#" and m.tile_at(Vector2i(x, h - 1)) == "#", "%s: borde de bosque en x=%d" % [map_id, x])
+			var top_ok := m.tile_at(Vector2i(x, 0)) == "#" or m.doors.has(Vector2i(x, 0))        # las salidas rompen el borde
+			var bottom_ok := m.tile_at(Vector2i(x, h - 1)) == "#" or m.doors.has(Vector2i(x, h - 1))
+			_check(top_ok and bottom_ok, "%s: borde de bosque en x=%d" % [map_id, x])
 
 	_check(m.spawns.size() >= 2, "%s: hay inicio para los dos jugadores" % map_id)
 	for s in m.spawns:
@@ -93,7 +95,9 @@ func _test_one_map(map_id: String) -> void:
 	for dk in m.doors:
 		var dt: Vector2i = dk
 		var door: Dictionary = m.doors[dk]
-		_check("DX".contains(m.tile_at(dt)), "%s: la puerta %s esta sobre una casilla D/X" % [map_id, str(dt)])
+		# puertas de edificio: casilla D/X; salidas entre exteriores: casilla de camino en el borde del mapa
+		var on_edge := dt.x == 0 or dt.y == 0 or dt.x == w - 1 or dt.y == h - 1
+		_check("DX".contains(m.tile_at(dt)) or (m.kind == "exterior" and on_edge and m.tile_at(dt) == "="), "%s: la puerta %s esta sobre una casilla D/X o un camino del borde" % [map_id, str(dt)])
 		var dest: MapDef = MapData.get_map(str(door["map"]))
 		_check(dest != null and dest.id == str(door["map"]), "%s: el destino %s existe" % [map_id, str(door["map"])])
 		if dest != null:
@@ -111,13 +115,21 @@ func _test_one_map(map_id: String) -> void:
 				_check(m.doors.has(t2), "%s: la casilla D/X %s tiene puerta" % [map_id, str(t2)])
 			if m.tile_at(t2) == "S":
 				_check(m.signs.has(t2) and not str(m.signs[t2]).is_empty(), "%s: el cartel %s tiene texto" % [map_id, str(t2)])
-	for n in m.npcs:
-		var nd: Dictionary = n
+	for i in m.npcs.size():
+		var nd: Dictionary = m.npcs[i]
 		var nt: Vector2i = nd["tile"]
-		_check(PlayerView.NPC_KEYS.has(str(nd["sprite"])), "%s: el NPC %s usa un sprite conocido (%s)" % [map_id, str(nd["name"]), str(nd["sprite"])])
+		var is_prop := PlayerView.PROP_KEYS.has(str(nd["sprite"]))     # aves y maletin: decorado de las escenas
+		_check(is_prop or PlayerView.NPC_KEYS.has(str(nd["sprite"])), "%s: el NPC %s usa un sprite conocido (%s)" % [map_id, str(nd["name"]), str(nd["sprite"])])
 		_check("DX".contains(m.tile_at(nt)) == false and m.tile_at(nt) != "#", "%s: el NPC %s esta en suelo valido" % [map_id, str(nd["name"])])
-		_check(m.npc_index_at(nt) >= 0 and not m.is_walkable(nt), "%s: el NPC %s bloquea su casilla" % [map_id, str(nd["name"])])
-		_check(not str(nd["text"]).is_empty(), "%s: el NPC %s tiene dialogo" % [map_id, str(nd["name"])])
+		# bloquea su casilla mientras se ve (en su primer paso y con su marca activa)
+		var flags := {}
+		if str(nd["flag"]) != "":
+			flags[str(nd["flag"])] = true
+		var ctx := {"step": int(nd["from"]), "flags": flags}
+		_check(m.npc_index_at(nt, ctx) >= 0 and not m.is_walkable(nt, ctx), "%s: el NPC %s bloquea su casilla cuando se ve" % [map_id, str(nd["name"])])
+		_check(int(nd["from"]) <= int(nd["to"]), "%s: el NPC %s tiene una ventana de pasos valida" % [map_id, str(nd["name"])])
+		if not is_prop:
+			_check(not str(nd["text"]).is_empty(), "%s: el NPC %s tiene dialogo" % [map_id, str(nd["name"])])
 
 
 func _test_atlas() -> void:

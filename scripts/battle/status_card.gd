@@ -39,8 +39,9 @@ func setup(mon: Dictionary, tag: String, mine: bool, ally_side: bool) -> void:
 	var mid := HBoxContainer.new()
 	mid.add_theme_constant_override("separation", 8)
 	vb.add_child(mid)
-	var type_id := str(mon["type"])
-	mid.add_child(BattleUi.pill(BattleUi.type_name(type_id), BattleUi.type_color(type_id)))
+	var type_ids: Array = mon.get("types", [mon.get("type", "normal")])
+	for type_id in type_ids:
+		mid.add_child(BattleUi.pill(BattleUi.type_name(str(type_id)), BattleUi.type_color(str(type_id))))
 	var tag_color: Color = BattleUi.TEAL if mine else (BattleUi.BLUE if ally_side else BattleUi.RED)
 	mid.add_child(BattleUi.pill(tag, tag_color))
 

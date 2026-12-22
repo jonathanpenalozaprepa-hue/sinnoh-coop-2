@@ -122,9 +122,14 @@ static func target_text(kind: String) -> String:
 			return "Todos los rivales"
 		"all_others":
 			return "Todos (¡también tu aliado!)"
+		"self":
+			return "Tú mismo"
 	return ""
 
 
 static func move_card(mv: Dictionary) -> Button:
-	var sub := "%s · Pot %d · Prec %d%% · %s" % [type_name(str(mv["type"])), int(mv["power"]), int(mv["acc"]), target_text(str(mv["target"]))]
+	var cat := str(BattleData.CATEGORY_NAMES.get(str(mv["category"]), ""))
+	var pot := "—" if int(mv["power"]) <= 0 else str(int(mv["power"]))
+	var acc := "—" if int(mv["acc"]) <= 0 else "%d%%" % int(mv["acc"])
+	var sub := "%s · %s · Pot %s · Prec %s · %s" % [type_name(str(mv["type"])), cat, pot, acc, target_text(str(mv["target"]))]
 	return labeled_card(type_color(str(mv["type"])), str(mv["name"]), sub)

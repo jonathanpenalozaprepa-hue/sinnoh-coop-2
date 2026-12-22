@@ -11,6 +11,8 @@ const WALK_MS := 140
 const FEET_ROWS := 7               # filas de la hierba que tapa los pies
 ## Claves de los personajes no jugadores (hoja res://assets/char_<clave>.png).
 const NPC_KEYS := ["kid_m", "kid_f", "old_m", "old_f", "man", "woman", "worker", "assistant", "prof", "rival_m", "rival_f"]
+## Elementos de escena que no son personas: se dibujan con codigo (no hay hoja PNG).
+const PROP_KEYS := ["bird", "case"]
 ## Cuerpos elegibles de los protagonistas: 0 = chico, 1 = chica.
 const BODIES := ["m", "f"]
 const WALK_CYCLE := [1, 0, 2, 0]   # columnas de la hoja: 0 quieto, 1 paso A, 2 paso B
@@ -24,6 +26,7 @@ var skin := 0
 var map: MapDef = null
 
 var _tex: Texture2D = null
+var _prop := ""                    # "bird" | "case" si es un elemento de escena dibujado con codigo
 var _vis := Vector2.ZERO           # posicion suave (sin redondear)
 var _target := Vector2.ZERO
 var _facing := Vector2i.DOWN
@@ -67,7 +70,11 @@ func setup_npc(label: String, sprite_key: String) -> void:
 	peer_id = 0
 	label_text = label
 	is_local = false
-	_tex = load(npc_sheet_path(sprite_key)) as Texture2D
+	if PROP_KEYS.has(sprite_key):
+		_prop = sprite_key
+		_tex = null
+	else:
+		_tex = load(npc_sheet_path(sprite_key)) as Texture2D
 	queue_redraw()
 
 
@@ -104,7 +111,7 @@ func _process(delta: float) -> void:
 		_vis = _vis.lerp(_target, minf(1.0, delta * 20.0))
 	# se ajusta a la rejilla de texels para que el pixel art no "tiemble"
 	position = (_vis / SCALE).round() * SCALE
-	if _moving or is_local:
+	if _moving or is_local or _prop == "bird":
 		queue_redraw()
 
 
@@ -128,6 +135,12 @@ func _draw() -> void:
 	draw_colored_polygon(pts, Color(0.05, 0.08, 0.05, 0.30))
 
 	var ms := Time.get_ticks_msec()
+	if _prop == "bird":
+		_draw_bird(ts, ms)
+		return
+	if _prop == "case":
+		_draw_case(ts)
+		return
 	if _tex != null:
 		var col := 0
 		if _moving:
@@ -144,8 +157,9 @@ func _draw() -> void:
 	# nombre y marcador del jugador local
 	var font := ThemeDB.fallback_font
 	var name_pos := Vector2(-64.0, -ts * 0.5 - 6.0)
-	draw_string_outline(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, 5, Color(0.05, 0.07, 0.16, 0.9))
-	draw_string(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, Color(1.0, 0.97, 0.88))
+	if not label_text.is_empty():
+		draw_string_outline(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, 5, Color(0.05, 0.07, 0.16, 0.9))
+		draw_string(font, name_pos, label_text, HORIZONTAL_ALIGNMENT_CENTER, ts + 128.0, 12, Color(1.0, 0.97, 0.88))
 	if is_local:
 		var bob := sin(float(ms) / 180.0) * 2.0
 		var cx := ts * 0.5
@@ -169,3 +183,52 @@ func _draw_grass_feet(ts: float, ms: int) -> void:
 		return
 	var h := float(FEET_ROWS) * SCALE
 	draw_texture_rect_region(atlas, Rect2(0.0, ts - h, ts, h), src)
+
+
+## Un ave en vuelo (parvada de las escenas). Dibujo propio y generico: cuerpo gris pardo, vientre claro, alas que baten.
+func _draw_bird(ts: float, ms: int) -> void:
+	var seed_phase := float(int(position.x + position.y * 3.0) % 97) * 0.13
+	var bob := sin(float(ms) / 170.0 + seed_phase) * 3.0
+	var flap := sin(float(ms) / 65.0 + seed_phase * 2.0)
+	var dir := -1.0 if _facing.x < 0 else 1.0
+	var cx := ts * 0.5
+	var cy := ts * 0.5 - 2.0 + bob
+	var ground := PackedVector2Array()
+	for i in 14:
+		var a := TAU * float(i) / 14.0
+		ground.append(Vector2(cx + cos(a) * 9.0, ts - 5.0 + sin(a) * 3.0))
+	draw_colored_polygon(ground, Color(0.05, 0.08, 0.05, 0.28))
+	var body := PackedVector2Array()
+	for i in 16:
+		var a2 := TAU * float(i) / 16.0
+		body.append(Vector2(cx + cos(a2) * 10.0, cy + sin(a2) * 6.5))
+	draw_colored_polygon(body, Color(0.42, 0.37, 0.40))
+	var belly := PackedVector2Array()
+	for i in 12:
+		var a3 := TAU * float(i) / 12.0
+		belly.append(Vector2(cx + cos(a3) * 6.5 * 0.9, cy + 2.0 + sin(a3) * 3.2))
+	draw_colored_polygon(belly, Color(0.86, 0.84, 0.80))
+	var wing_y := cy - 4.0 - flap * 9.0
+	var wing := PackedVector2Array([Vector2(cx - 3.0 * dir, cy - 2.0), Vector2(cx - 12.0 * dir, wing_y), Vector2(cx + 5.0 * dir, cy - 3.0)])
+	draw_colored_polygon(wing, Color(0.30, 0.27, 0.32))
+	var wing2_y := cy - 4.0 + flap * 5.0
+	var wing2 := PackedVector2Array([Vector2(cx - 1.0 * dir, cy - 2.0), Vector2(cx + 9.0 * dir, wing2_y), Vector2(cx + 6.0 * dir, cy - 2.0)])
+	draw_colored_polygon(wing2, Color(0.36, 0.32, 0.36))
+	var head := Vector2(cx + 10.0 * dir, cy - 3.0)
+	draw_circle(head, 5.0, Color(0.42, 0.37, 0.40))
+	var beak := PackedVector2Array([head + Vector2(4.0 * dir, -1.0), head + Vector2(10.0 * dir, 1.0), head + Vector2(4.0 * dir, 3.0)])
+	draw_colored_polygon(beak, Color(0.96, 0.72, 0.28))
+	draw_circle(head + Vector2(1.5 * dir, -1.5), 1.3, Color(0.08, 0.08, 0.10))
+
+
+## El maletin de la historia: caja plateada con asa, dos cierres dorados y una etiqueta.
+func _draw_case(ts: float) -> void:
+	var x := 5.0
+	var y := ts - 22.0
+	draw_rect(Rect2(x, y + 4.0, 22.0, 15.0), Color(0.15, 0.18, 0.26))
+	draw_rect(Rect2(x + 1.0, y + 5.0, 20.0, 13.0), Color(0.62, 0.68, 0.78))
+	draw_rect(Rect2(x + 1.0, y + 5.0, 20.0, 4.0), Color(0.78, 0.83, 0.90))
+	draw_rect(Rect2(x + 8.0, y, 6.0, 4.0), Color(0.15, 0.18, 0.26), false, 2.0)
+	draw_rect(Rect2(x + 3.0, y + 10.0, 3.0, 3.0), Color(0.95, 0.78, 0.30))
+	draw_rect(Rect2(x + 16.0, y + 10.0, 3.0, 3.0), Color(0.95, 0.78, 0.30))
+	draw_rect(Rect2(x + 8.0, y + 11.0, 6.0, 4.0), Color(0.96, 0.95, 0.90))

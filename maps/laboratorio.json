@@ -11,7 +11,7 @@
  "tilewidth": 32,
  "tileheight": 32,
  "nextlayerid": 3,
- "nextobjectid": 7,
+ "nextobjectid": 12,
  "properties": [
   {
    "name": "nombre",
@@ -578,12 +578,212 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "¡Bienvenidos, {anfitrion} e {invitado}!\nSoy el Profesor Almendra. Estudio a las criaturas de esta región.\nSus aventuras apenas comienzan, y deberán vivirlas juntos.\nCuando la Ruta 1 abra, vuelvan por aquí. ¡Tendré trabajo para ustedes!"
+       "value": "¡Bienvenidos! Soy el Profesor Almendra. Estudio a los Pokémon de esta región.\nCuando estén los dos, les daré la noticia."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 1
       }
      ]
     },
     {
      "id": 2,
+     "name": "Prof. Almendra",
+     "type": "npc",
+     "x": 224,
+     "y": 96,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "prof"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Sigo revisando el maletín del Profesor Serbal.\nQué misterio..."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 4
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "Lleven el maletín a Pueblo Arena, al Profesor Serbal.\nCuando regresen, ¡cuéntenme todo!"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "Dante",
+     "type": "npc",
+     "x": 192,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "rival_m"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Hmpf."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "Dalia",
+     "type": "npc",
+     "x": 288,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "rival_f"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "¡Qué alegría que vengan!"
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 0
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "Dante",
+     "type": "npc",
+     "x": 192,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "rival_m"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Hmpf."
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 4
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "Dalia",
+     "type": "npc",
+     "x": 288,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "rival_f"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "¡Los alcanzaremos pronto!"
+      },
+      {
+       "name": "desde",
+       "type": "int",
+       "value": 4
+      },
+      {
+       "name": "hasta",
+       "type": "int",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "id": 7,
      "name": "Nora",
      "type": "npc",
      "x": 352,
@@ -606,12 +806,22 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "Soy Nora, la asistente del profesor.\nEstas máquinas registran todo lo que aprenden sus criaturas.\n¡No toquen los botones rojos!"
+       "value": "Soy Nora, la asistente del profesor.\nEstas máquinas registran todo lo que aprenden los Pokémon.\n¡No toquen los botones rojos!"
+      },
+      {
+       "name": "texto@2",
+       "type": "string",
+       "value": "El profesor salió con los gemelos hacia el Lago Veraz.\n¡Espero que no se metan en problemas!"
+      },
+      {
+       "name": "texto@5",
+       "type": "string",
+       "value": "¡Qué misterio el del maletín del Profesor Serbal!\nBuen viaje a Pueblo Arena. ¡Y cuiden a sus Pokémon!"
       }
      ]
     },
     {
-     "id": 3,
+     "id": 8,
      "name": "",
      "type": "door",
      "x": 224,
@@ -644,7 +854,7 @@
      ]
     },
     {
-     "id": 4,
+     "id": 9,
      "name": "",
      "type": "door",
      "x": 256,
@@ -677,7 +887,7 @@
      ]
     },
     {
-     "id": 5,
+     "id": 10,
      "name": "",
      "type": "spawn",
      "x": 224,
@@ -695,7 +905,7 @@
      ]
     },
     {
-     "id": 6,
+     "id": 11,
      "name": "",
      "type": "spawn",
      "x": 256,

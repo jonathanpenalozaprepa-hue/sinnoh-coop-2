@@ -66,8 +66,8 @@ func _test_sanitize_repairs() -> void:
 	var slot0: Dictionary = (w["slots"] as Array)[0]
 	slot0["team"] = [
 		{"species": "no_existe", "level": 5},
-		{"species": "brasin", "level": 9999, "nick": "Cenizo"},
-		{"species": "gotan", "level": -4},
+		{"species": "chimchar", "level": 9999, "nick": "Cenizo"},
+		{"species": "piplup", "level": -4},
 	]
 	slot0["tile"] = [3.0, "x"]
 	slot0["facing"] = [1, 1]
@@ -87,10 +87,10 @@ func _test_sanitize_repairs() -> void:
 	_check((s0["tile"] as Array).size() == 2, "casilla invalida se sustituye")
 	slot0["team"] = []
 	r = WS.sanitize(w)
-	_check(((r["world"]["slots"] as Array)[0]["team"] as Array).size() >= 1, "equipo vacio -> equipo por defecto")
-	slot0["team"] = [{"species": "brasin", "level": 5}, {"species": "brasin", "level": 5}, {"species": "brasin", "level": 5},
-		{"species": "brasin", "level": 5}, {"species": "brasin", "level": 5}, {"species": "brasin", "level": 5},
-		{"species": "brasin", "level": 5}]
+	_check(((r["world"]["slots"] as Array)[0]["team"] as Array).is_empty(), "equipo vacio se queda vacio (los iniciales los da la historia)")
+	slot0["team"] = [{"species": "chimchar", "level": 5}, {"species": "chimchar", "level": 5}, {"species": "chimchar", "level": 5},
+		{"species": "chimchar", "level": 5}, {"species": "chimchar", "level": 5}, {"species": "chimchar", "level": 5},
+		{"species": "chimchar", "level": 5}]
 	r = WS.sanitize(w)
 	_check(((r["world"]["slots"] as Array)[0]["team"] as Array).size() == WS.MAX_TEAM, "equipo maximo de 6")
 
@@ -117,7 +117,7 @@ func _test_positions() -> void:
 	var w: Dictionary = WS.new_world("a")
 	var village: MapDef = MapData.get_map("pueblo")
 	var sp0: Vector2i = village.spawn_for(0)
-	_check(WS.slot_map(w, 0) == "pueblo", "un mundo nuevo empieza en el pueblo")
+	_check(WS.slot_map(w, 0) == "casa_roja" and WS.slot_map(w, 1) == "casa_azul", "un mundo nuevo empieza cada jugador en su casa")
 	WS.set_slot_position(w, 1, "pueblo", Vector2i(12, 10), Vector2i.LEFT)   # (12,10) es camino
 	_check(WS.slot_tile(w, 1) == Vector2i(12, 10), "casilla guardada transitable se respeta")
 	_check(WS.slot_facing(w, 1) == Vector2i.LEFT, "direccion guardada")
@@ -153,9 +153,18 @@ func _test_stats() -> void:
 	_check(int(st["battles"]) == 3 and int(st["wins"]) == 2 and int(st["losses"]) == 1, "contadores globales")
 	var s1: Dictionary = (w["slots"] as Array)[1]
 	_check(int(s1["battles"]) == 3 and int(s1["wins"]) == 2, "contadores por jugador")
+	_check(WS.lead_spec(w, 0).is_empty() and not WS.has_team(w, 0), "un mundo nuevo no tiene Pokemon")
+	_check(WS.give_starters(w, ["chimchar", "piplup"], {"dante": "piplup", "dalia": "turtwig"}), "se entregan los iniciales")
 	var lead: Dictionary = WS.lead_spec(w, 0)
-	_check(str(lead["species"]) == "brasin" and int(lead["level"]) == 12, "primera criatura del hueco 0")
-	_check(str(WS.lead_spec(w, 1)["species"]) == "gotan", "primer del hueco 1")
+	_check(str(lead["species"]) == "chimchar" and int(lead["level"]) == 5, "primer Pokemon del hueco 0")
+	_check(str(WS.lead_spec(w, 1)["species"]) == "piplup" and WS.has_team(w, 1), "primer Pokemon del hueco 1")
+	_check(not WS.give_starters(w, ["chimchar", "chimchar"], {}), "no se pueden repetir iniciales")
+	_check(not WS.give_starters(w, ["starly", "piplup"], {}), "starly no es un inicial")
+	_check(str((WS.story(w)["twins"] as Dictionary)["dante"]) == "piplup", "se guardan los iniciales de los gemelos")
+	WS.set_story_step(w, 3)
+	_check(WS.story_step(w) == 3, "el paso de la historia se guarda")
+	WS.set_story_step(w, 99)
+	_check(WS.story_step(w) == StoryData.LAST_STEP, "el paso se limita al ultimo")
 
 
 func _test_codec() -> void:

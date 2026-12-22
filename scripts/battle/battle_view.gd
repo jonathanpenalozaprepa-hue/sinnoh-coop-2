@@ -198,8 +198,10 @@ func _build_arena() -> void:
 		var m: Dictionary = _mons[i]
 		var s := CreatureSprite.new()
 		s.species = str(m["species"])
+		s.types = m.get("types", [m.get("type", "normal")])
 		s.body_color = BattleUi.type_color(str(m["type"]))
 		s.facing = 1 if i < 2 else -1
+		s.back = i < 2
 		_arena.add_child(s)
 		_sprites[i] = s
 	for i in 4:
@@ -227,8 +229,12 @@ func _layout_arena() -> void:
 		ally.custom_minimum_size = Vector2(cw, 0)
 		ally.size = Vector2(cw, ch)
 		ally.position = Vector2(w - cw, h - 2.0 * ch - 8.0 + float(k) * (ch + 8.0))
+	# Tus Pokemon (abajo a la izquierda) quedan a la derecha de las tarjetas de los rivales,
+	# para que ninguna tarjeta los tape.
+	var half: float = (_sprites[0] as CreatureSprite).size.x * 0.5
+	var ax: float = maxf(w * 0.25, cw + half + 12.0)
 	var centers := [
-		Vector2(w * 0.25, h * 0.66), Vector2(w * 0.42, h * 0.78),
+		Vector2(ax, h * 0.66), Vector2(ax + w * 0.17, h * 0.78),
 		Vector2(w * 0.62, h * 0.30), Vector2(w * 0.82, h * 0.20),
 	]
 	for i in 4:
@@ -352,6 +358,11 @@ func _show_event(ev: Dictionary) -> void:
 				_float_text(t, "¡CRÍTICO!", BattleUi.AMBER, -34.0)
 		"miss":
 			_float_text(int(ev["target"]), "Falla", Color.WHITE, 0.0)
+		"stat":
+			var st := int(ev["target"])
+			var up := int(ev["change"]) > 0
+			var label := "%s %s" % [str(BattleData.STAT_SHORT.get(str(ev["stat"]), "")), "↑" if up else "↓"]
+			_float_text(st, label, BattleUi.TEAL if up else BattleUi.RED, 0.0)
 		"faint":
 			var f := int(ev["target"])
 			(_sprites[f] as CreatureSprite).play_faint()
@@ -412,7 +423,7 @@ func _show_result(win: bool) -> void:
 	banner.modulate = Color(1, 1, 1, 0)
 	_arena.add_child(banner)
 	banner.create_tween().tween_property(banner, "modulate:a", 1.0, 0.5)
-	_say("¡Ganaron el combate!" if win else "Sus criaturas se debilitaron…")
+	_say("¡Ganaron el combate!" if win else "Sus Pokémon se debilitaron…")
 	_continue_btn.visible = true
 
 
@@ -426,7 +437,7 @@ func _begin_choice(deadline: float) -> void:
 	_time_left = deadline
 	_turn_label.text = "TURNO %d" % _turn
 	if int(_hp[_my_idx]) <= 0:
-		_prompt.text = "Tu criatura está debilitada.\nObserva el combate…"
+		_prompt.text = "Tu Pokémon está debilitado.\nObserva el combate…"
 		_counting = false
 		_timer_bar.visible = false
 		_timer_label.text = ""
@@ -477,11 +488,11 @@ func _show_targets() -> void:
 		if int(_hp[idx]) <= 0:
 			continue
 		var m: Dictionary = _mons[idx]
-		var sub := "%s · PS %d / %d" % [BattleUi.type_name(str(m["type"])), int(_hp[idx]), int(m["max_hp"])]
+		var sub := "PS %d / %d" % [int(_hp[idx]), int(m["max_hp"])]
 		var b := BattleUi.labeled_card(BattleUi.RED, str(m["name"]), sub)
 		b.pressed.connect(_submit.bind(_pending_slot, idx))
 		_target_box.add_child(b)
-	var back := BattleUi.labeled_card(BattleUi.TEXT_DIM, "Atrás", "Cambiar de movimiento")
+	var back := BattleUi.labeled_card(BattleUi.TEXT_DIM, "Atrás", "Otro movimiento")
 	back.custom_minimum_size = Vector2(190, 84)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	back.pressed.connect(func():
