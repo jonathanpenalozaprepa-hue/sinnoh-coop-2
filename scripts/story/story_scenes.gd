@@ -55,6 +55,7 @@ static func _intro() -> Array:
 	return [
 		{"op": "flags", "clear": true},
 		{"op": "tp", "maps": ["casa_roja", "casa_azul"], "tiles": [[5, 7], [6, 7]], "face": ["arriba", "arriba"], "sec": 0.7},
+		{"op": "cp"},
 		{"op": "fx", "name": "banner", "text": "Capítulo 1\nEl maletín del Lago Veraz", "sec": 2.6},
 		{"op": "each", "who": ["Mamá", "Papá"], "text": [
 			"¡{jugador}! Por fin te levantas.\nHace un rato pasó Nora, la asistente del Profesor Almendra, y dejó un recado.\nEl profesor tiene una gran noticia para ti y para {companero}.\nTe espera en su laboratorio, en la calle principal. ¡No lo hagas esperar!\nY {jugador}... cuídense mucho los dos.",

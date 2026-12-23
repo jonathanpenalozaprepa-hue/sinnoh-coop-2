@@ -31,6 +31,22 @@ var _banner: Label
 var _picker: BodyPicker = null
 var _picked := false                # ya elegi mi aspecto (esperando que el servidor lo confirme)
 var _view_body: Dictionary = {}     # peer_id -> aspecto que se esta mostrando
+var _scene_seq := -1                # dialogo de escena abierto (se confirma al servidor al cerrarlo); -1 = ninguno
+var _acked_seq := -1              # ultimo dialogo de escena ya cerrado
+var _starter_picker: StarterPicker = null
+var _objective_panel: PanelContainer
+var _objective_label: Label
+var _objective_shown := ""
+var _gate_panel: PanelContainer
+var _gate_label: Label
+var _pause_layer: Control
+var _test_btn: Button
+var _flash: ColorRect
+var _fade_tween: Tween = null
+var _fade_until_ms := 0             # hasta cuando dura un fundido de escena (el cambio de mapa no pone otro encima)
+var _banner_tween: Tween = null
+var _shake_left := 0.0
+var _shake_total := 0.0
 
 
 func _ready() -> void:
@@ -57,10 +73,20 @@ func _ready() -> void:
 	Game.battle_aborted.connect(_on_battle_aborted)
 	Game.saved.connect(_on_saved)
 	Game.dialog_received.connect(_on_dialog)
+	Game.story_changed.connect(_on_story_changed)
+	Game.scene_say.connect(_on_scene_say)
+	Game.scene_fx.connect(_on_scene_fx)
+	Game.scene_pick_open.connect(_on_pick_open)
+	Game.scene_pick_state.connect(_on_pick_state)
+	Game.scene_pick_close.connect(_close_starter_picker)
+	Game.scene_pick_denied.connect(_on_pick_denied)
+	Game.scene_reset.connect(_on_scene_reset)
+	Game.gate_wait_changed.connect(_on_gate_wait)
 	Net.reconnecting.connect(_on_reconnecting)
 	Net.reconnected.connect(_on_reconnected)
 	_sync_roster()
 	_on_snapshot(Game.last_snapshot)
+	_on_story_changed()
 
 
 ## Vineta suave en los bordes de la pantalla (solo decoracion).
@@ -116,16 +142,17 @@ func _build_hud() -> void:
 	leave_btn.pressed.connect(func(): Net.leave(""))
 	root.add_child(leave_btn)
 
-	var test_btn := Button.new()
-	test_btn.text = "Combate (prueba)"
-	PixelUi.style_button(test_btn, 22)
-	test_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	test_btn.offset_left = -260
-	test_btn.offset_right = -16
-	test_btn.offset_top = 84
-	test_btn.offset_bottom = 140
-	test_btn.pressed.connect(func(): Game.request_test_battle())
-	root.add_child(test_btn)
+	_test_btn = Button.new()
+	_test_btn.text = "Combate (prueba)"
+	PixelUi.style_button(_test_btn, 22)
+	_test_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_test_btn.offset_left = -260
+	_test_btn.offset_right = -16
+	_test_btn.offset_top = 84
+	_test_btn.offset_bottom = 140
+	_test_btn.visible = false           # solo cuando los dos ya tienen un Pokemon
+	_test_btn.pressed.connect(func(): Game.request_test_battle())
+	root.add_child(_test_btn)
 
 	var team_btn := Button.new()
 	team_btn.text = "Equipo"
@@ -192,6 +219,7 @@ func _build_hud() -> void:
 	_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
 	_banner.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.20))
 	_banner.add_theme_constant_override("outline_size", 8)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.offset_top = 96
@@ -208,6 +236,31 @@ func _build_hud() -> void:
 	_picker.chosen.connect(_on_body_chosen)
 	root.add_child(_picker)
 
+	var obj := _note_panel(root, 21, false, -24.0)
+	_objective_panel = obj[0]
+	_objective_label = obj[1]
+	var gate := _note_panel(root, 26, false, -24.0)      # abajo, donde va el objetivo (que se oculta mientras se espera)
+	_gate_panel = gate[0]
+	_gate_label = gate[1]
+
+	_pause_layer = ColorRect.new()
+	(_pause_layer as ColorRect).color = Color(0.03, 0.05, 0.12, 0.62)
+	_pause_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_layer.visible = false
+	root.add_child(_pause_layer)
+	var pause_label := Label.new()
+	pause_label.text = "Tu compañero perdió la conexión.\nLa aventura sigue en cuanto vuelva."
+	pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pause_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_label.add_theme_font_size_override("font_size", 30)
+	pause_label.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+	pause_label.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.20))
+	pause_label.add_theme_constant_override("outline_size", 6)
+	pause_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pause_layer.add_child(pause_label)
+
 	_fade = ColorRect.new()
 	_fade.color = Color(0.03, 0.04, 0.08)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -215,7 +268,44 @@ func _build_hud() -> void:
 	_fade.modulate.a = 0.0
 	root.add_child(_fade)
 
+	_flash = ColorRect.new()
+	_flash.color = Color(1, 1, 1)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.modulate.a = 0.0
+	root.add_child(_flash)
+
 	_build_reconnect_layer(root)
+
+
+## Cuadro de texto centrado (objetivo, aviso de espera). Devuelve [panel, etiqueta].
+func _note_panel(root: Control, font_size: int, at_top: bool, offset: float) -> Array:
+	var panel := PanelContainer.new()
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", PixelUi.box(Color.WHITE, 12.0))
+	panel.visible = false
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.10, 0.20))
+	label.add_theme_constant_override("outline_size", 4)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(520, 0)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	if at_top:
+		panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		panel.offset_top = offset
+	else:
+		panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		panel.offset_top = offset
+		panel.offset_bottom = offset
+	root.add_child(panel)
+	return [panel, label]
 
 
 func _build_reconnect_layer(root: Control) -> void:
@@ -276,6 +366,8 @@ func _refresh_team() -> void:
 	var lines: PackedStringArray = ["Tu equipo"]
 	var me := multiplayer.get_unique_id()
 	if Game.roster.has(me):
+		if ((Game.roster[me] as Dictionary).get("team", []) as Array).is_empty():
+			lines.append("Aún no tienes Pokémon")
 		for m in ((Game.roster[me] as Dictionary).get("team", []) as Array):
 			var md: Dictionary = m
 			var sp := str(md["species"])
@@ -309,6 +401,9 @@ func _sync_roster() -> void:
 			if int(_view_body.get(id, -1)) != nb:
 				_view_body[id] = nb
 				(_views[id] as PlayerView).set_body(nb)
+	_test_btn.visible = Game.has_teams()
+	if _team_panel.visible:
+		_refresh_team()
 	# Si aun no elegi mi aspecto, se muestra el selector (una sola vez por mundo).
 	if Game.roster.has(my_id) and int((Game.roster[my_id] as Dictionary).get("body", -1)) < 0 and not _picker.visible and not _picked:
 		_picker.setup(int((Game.roster[my_id] as Dictionary).get("slot", 0)))
@@ -374,14 +469,28 @@ func _enter_map(idx: int) -> void:
 		_players_root.add_child(nv)
 		nv.apply_state(Vector2(tile * MapData.TILE), nd["facing"], false)
 		_npc_views.append(nv)
+	_apply_npc_visibility()
 	_dialog_npc = -1
-	if is_instance_valid(_dialog):
-		_dialog.close()
-	if not first:
-		_fade.modulate.a = 1.0
-		var tw := _fade.create_tween()
-		tw.tween_property(_fade, "modulate:a", 0.0, 0.30)
-	_show_banner(MapDef.fill_text(_map.display_name, _slot_names()))
+	if is_instance_valid(_dialog) and _scene_seq < 0:
+		_dialog.close()        # un dialogo de escena no se cierra por cambiar de mapa
+	if not first and Time.get_ticks_msec() >= _fade_until_ms:
+		_do_fade(0.0, 0.30)
+	if not Game.scene_active:
+		_show_banner(MapDef.fill_text(_map.display_name, _slot_names()))
+
+
+func _story_ctx() -> Dictionary:
+	return {"step": Game.story_step, "flags": Game.story_flags}
+
+
+## Muestra u oculta a los personajes del mapa segun el paso de la historia y las marcas activas.
+func _apply_npc_visibility() -> void:
+	if _map == null:
+		return
+	var ctx := _story_ctx()
+	for i in _npc_views.size():
+		if is_instance_valid(_npc_views[i]):
+			(_npc_views[i] as PlayerView).visible = _map.npc_visible(i, ctx)
 
 
 func _slot_names() -> Dictionary:
@@ -395,12 +504,25 @@ func _slot_names() -> Dictionary:
 	return names
 
 
-func _show_banner(text: String) -> void:
+func _show_banner(text: String, hold: float = 1.6) -> void:
 	_banner.text = text
 	_banner.modulate.a = 1.0
-	var tw := _banner.create_tween()
-	tw.tween_interval(1.6)
-	tw.tween_property(_banner, "modulate:a", 0.0, 0.7)
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_banner_tween = _banner.create_tween()
+	_banner_tween.tween_interval(hold)
+	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.7)
+
+
+## Pantalla negra y luego se aclara. `hold`: segundos que se queda negra.
+func _do_fade(hold: float, out: float) -> void:
+	_fade.modulate.a = 1.0
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_fade_tween = _fade.create_tween()
+	if hold > 0.0:
+		_fade_tween.tween_interval(hold)
+	_fade_tween.tween_property(_fade, "modulate:a", 0.0, out)
 
 
 # ---------------------------------------------------------------- interaccion
@@ -414,11 +536,11 @@ func _on_body_chosen(body: int) -> void:
 
 
 func _on_a_pressed() -> void:
-	if is_instance_valid(_battle_view) or _picker.visible:
+	if is_instance_valid(_battle_view) or _picker.visible or is_instance_valid(_starter_picker):
 		return
 	if _dialog.is_open():
 		_dialog.advance()
-	else:
+	elif not Game.scene_active:
 		Game.request_interact()
 
 
@@ -429,7 +551,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
-	if is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible:
+	if is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible or is_instance_valid(_starter_picker):
 		return
 	_touch.reset()
 	if npc_index >= 0 and npc_index < _npc_views.size() and face != Vector2i.ZERO:
@@ -443,6 +565,126 @@ func _on_dialog_closed() -> void:
 		var nd: Dictionary = _map.npcs[_dialog_npc]
 		(_npc_views[_dialog_npc] as PlayerView).set_facing(nd["facing"])
 	_dialog_npc = -1
+	if _scene_seq >= 0:
+		var seq := _scene_seq
+		_scene_seq = -1
+		_acked_seq = seq
+		Game.scene_ack(seq)        # el servidor sigue con la escena cuando los dos cierran el dialogo
+
+
+# ---------------------------------------------------------------- escenas de la historia
+
+## Un dialogo de la escena. Al cerrarlo se confirma al servidor; si el texto no tiene paginas se confirma en el acto.
+func _on_scene_say(seq: int, speaker: String, text: String) -> void:
+	if is_instance_valid(_battle_view) or (seq == _scene_seq and _dialog.is_open()):
+		return                     # el servidor lo repetira si todavia no se pudo mostrar
+	if seq == _acked_seq:
+		Game.scene_ack(seq)        # la confirmacion anterior no llego
+		return
+	_touch.reset()
+	if _dialog.is_open():
+		_scene_seq = -1            # sustituye a un cartel o NPC abierto: ese no se confirma
+		_dialog.close()
+	_dialog_npc = -1
+	_scene_seq = seq
+	_dialog.open(speaker, text)
+	if not _dialog.is_open():
+		_scene_seq = -1
+		Game.scene_ack(seq)
+
+
+func _on_scene_fx(fx_name: String, text: String, sec: float) -> void:
+	match fx_name:
+		"banner":
+			_show_banner(text, maxf(sec - 0.7, 0.6))
+		"flash":
+			_flash.modulate.a = 0.9
+			var tw := _flash.create_tween()
+			tw.tween_property(_flash, "modulate:a", 0.0, maxf(sec, 0.2))
+		"shake":
+			_shake_total = maxf(sec, 0.2)
+			_shake_left = _shake_total
+		"fade":
+			_fade_until_ms = Time.get_ticks_msec() + int(sec * 1000.0)
+			_do_fade(sec * 0.45, sec * 0.55)
+
+
+func _on_story_changed() -> void:
+	_apply_npc_visibility()
+	_pause_layer.visible = Game.scene_paused
+	if Game.scene_active:
+		_touch.reset()
+	_update_objective()
+
+
+## El servidor cancela lo que estaba abierto de la escena (alguien se cayo o la escena se reanuda).
+func _on_scene_reset() -> void:
+	_scene_seq = -1
+	if _dialog.is_open():
+		_dialog.close()
+	_close_starter_picker()
+
+
+func _on_gate_wait(waiting: bool) -> void:
+	_gate_panel.visible = waiting
+	if waiting:
+		_gate_label.text = "Esperando a %s…\nLos dos deben estar aquí para continuar." % _partner_name()
+		_gate_panel.call_deferred("reset_size")
+	_update_objective()
+
+
+func _partner_name() -> String:
+	var names := _slot_names()
+	return str(names["invitado"] if Game.my_slot() == 0 else names["anfitrion"])
+
+
+func _on_pick_open(picks: Array) -> void:
+	if is_instance_valid(_starter_picker):
+		_starter_picker.set_picks(picks)
+		return
+	_close_starter_picker()
+	if _dialog.is_open():
+		_scene_seq = -1
+		_dialog.close()
+	_touch.reset()
+	_starter_picker = StarterPicker.new()
+	_hud_root.add_child(_starter_picker)
+	_hud_root.move_child(_starter_picker, _fade.get_index())      # por debajo del fundido y de los avisos de conexion
+	_starter_picker.setup(maxi(Game.my_slot(), 0), _partner_name(), picks)
+	_starter_picker.picked.connect(func(species: String): Game.submit_pick(species))
+	_starter_picker.leave_requested.connect(func(): Net.leave(""))
+	_update_objective()
+
+
+func _on_pick_state(picks: Array) -> void:
+	if is_instance_valid(_starter_picker):
+		_starter_picker.set_picks(picks)
+
+
+func _on_pick_denied(reason: String) -> void:
+	if is_instance_valid(_starter_picker):
+		_starter_picker.denied(reason)
+
+
+func _close_starter_picker() -> void:
+	if is_instance_valid(_starter_picker):
+		_starter_picker.queue_free()
+	_starter_picker = null
+	_update_objective()
+
+
+## Objetivo actual en un cuadro abajo al centro; se oculta durante escenas, dialogos y combates.
+func _update_objective() -> void:
+	_update_status()
+	var free := not Game.scene_active and not Game.gate_waiting and not _dialog.is_open() \
+		and not is_instance_valid(_battle_view) and not _picker.visible and not is_instance_valid(_starter_picker)
+	var text := StoryData.objective_for(Game.story_step) if free else ""
+	if text == _objective_shown:
+		return
+	_objective_shown = text
+	_objective_label.text = "Objetivo: %s" % text if text != "" else ""
+	_objective_panel.visible = text != ""
+	_objective_panel.call_deferred("reset_size")
 
 
 func _update_status() -> void:
@@ -457,6 +699,13 @@ func _update_status() -> void:
 		var ips := Net.local_ips()
 		if not ips.is_empty():
 			text += "\nIP: %s  (puerto %d)" % [", ".join(ips), Net.DEFAULT_PORT]
+	text += "\n%s · paso %d%s" % [Game.VERSION, Game.story_step, (" · escena en pausa" if Game.scene_paused else " · en escena") if Game.scene_active else ""]
+	if not Game.scene_active and Game.story_step == StoryData.INTRO and Game.partner_connected():
+		for id in Game.roster:
+			if int((Game.roster[id] as Dictionary).get("body", -1)) < 0:
+				text += "\nFalta que %s elija personaje" % str((Game.roster[id] as Dictionary).get("name", ""))
+	if _status.text == text:
+		return
 	_status.text = text
 	_status_panel.call_deferred("reset_size")
 
@@ -491,15 +740,17 @@ func _on_battle_finished() -> void:
 		_battle_view.queue_free()
 	_battle_view = null
 	_touch.set_process_input(true)
+	Game.notify_battle_closed()        # una escena de la historia sigue cuando los dos cierran el combate
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Tras (re)conectar el servidor aun no conoce mi direccion: se reenvia en cuanto aparezco en el reparto.
 	var my_id := multiplayer.get_unique_id()
 	if _sent_for_id != my_id and _views.has(my_id):
 		_sent_for_id = my_id
 		_last_dir = Vector2i(99, 99)
-	var blocked := is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible
+	var blocked := is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible \
+		or is_instance_valid(_starter_picker) or Game.scene_active
 	var dir := Vector2i.ZERO if blocked else _read_direction()
 	if dir != _last_dir:
 		_last_dir = dir
@@ -510,6 +761,13 @@ func _process(_delta: float) -> void:
 		var v: PlayerView = _views[me]
 		var focus: Vector2 = v.position + Vector2(MapData.TILE, MapData.TILE) * 0.5
 		_camera.position = _camera_target(focus)
+	if _shake_left > 0.0:
+		_shake_left = maxf(0.0, _shake_left - delta)
+		var k := _shake_left / maxf(_shake_total, 0.01)
+		_camera.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * 5.0 * k
+	elif _camera.offset != Vector2.ZERO:
+		_camera.offset = Vector2.ZERO
+	_update_objective()
 
 
 ## La camara sigue al jugador sin salirse del mapa; si el mapa es mas pequeno que la pantalla, lo centra.

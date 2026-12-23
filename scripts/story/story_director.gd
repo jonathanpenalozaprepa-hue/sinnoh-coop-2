@@ -90,6 +90,11 @@ func interrupt() -> void:
 	wait_kind = ""
 
 
+## Este jugador aun tiene que cerrar el dialogo en curso.
+func owes_ack(slot: int) -> bool:
+	return running and not paused and wait_kind == "ack" and _need.has(slot) and not _acked.has(slot)
+
+
 ## Los dos estan otra vez. Sigue desde el ultimo punto de reanudacion.
 func resume(slots: Array = [0, 1]) -> Array:
 	if not running or not paused or slots.size() < 2:

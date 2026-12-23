@@ -59,11 +59,8 @@ func _ready() -> void:
 	_arrow.text = "▼"
 	_arrow.add_theme_font_size_override("font_size", 22)
 	_arrow.add_theme_color_override("font_color", Color(1.0, 0.82, 0.40))
-	_arrow.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_arrow.offset_left = -64
-	_arrow.offset_top = -60
-	_arrow.offset_right = -28
-	_arrow.offset_bottom = -24
+	_arrow.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_arrow.size_flags_vertical = Control.SIZE_SHRINK_END
 	_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_arrow)
 
@@ -99,7 +96,7 @@ func _show_page() -> void:
 	_text_label.text = _pages[_page]
 	_text_label.visible_characters = 0
 	_shown = 0.0
-	_arrow.visible = false
+	_arrow.modulate.a = 0.0
 
 
 ## Avanza: completa el texto que se esta escribiendo o pasa a la pagina siguiente.
@@ -128,7 +125,7 @@ func _process(delta: float) -> void:
 	if _text_label.visible_characters < total:
 		_shown += delta * CHARS_PER_SEC
 		_text_label.visible_characters = mini(int(_shown), total)
-	_arrow.visible = _text_label.visible_characters >= total and int(Time.get_ticks_msec() / 350) % 2 == 0
+	_arrow.modulate.a = 1.0 if _text_label.visible_characters >= total and int(Time.get_ticks_msec() / 350) % 2 == 0 else 0.0
 
 
 func _gui_input(event: InputEvent) -> void:

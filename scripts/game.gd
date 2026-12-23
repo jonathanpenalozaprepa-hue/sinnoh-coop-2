@@ -71,6 +71,11 @@ var _pause_end_ms := 0
 var _autosave_accum := 0.0
 var _dirty := false
 var _director := StoryDirector.new()   # solo el servidor: ejecuta las escenas de la historia
+const VERSION := "v0.8.1"
+const RESEND_SEC := 2.0
+
+var _last_say: Dictionary = {}           # ultimo dialogo de escena enviado (para repetirlo si no llego)
+var _resend_wait := RESEND_SEC
 var _story_battle := false             # el combate en curso es de la historia
 var _gate_sent: Dictionary = {}        # peer -> ultimo estado "esperando" enviado
 var _resume_wait := 0.0
@@ -259,6 +264,8 @@ func _reset() -> void:
 	_dirty = false
 	_director = StoryDirector.new()
 	_story_battle = false
+	_last_say = {}
+	_resend_wait = RESEND_SEC
 	_gate_sent = {}
 	_resume_wait = 0.0
 	story_step = 0
@@ -815,6 +822,7 @@ func _story_tick(delta: float) -> void:
 					_story_exec(_director.resume([0, 1]))
 		else:
 			_story_exec(_director.tick(delta))
+			_story_resend(delta)
 	elif both:
 		_story_try_start()
 	_gate_update()
@@ -898,11 +906,29 @@ func _story_exec(cmds: Array) -> void:
 	_story_broadcast()
 
 
+## Si un dialogo o la eleccion no aparecio en algun telefono, se vuelve a mandar hasta que responda.
+func _story_resend(delta: float) -> void:
+	_resend_wait -= delta
+	if _resend_wait > 0.0:
+		return
+	_resend_wait = RESEND_SEC
+	if _director.wait_kind == "ack" and not _last_say.is_empty():
+		_story_broadcast()
+		_story_say(_last_say)
+	elif _director.wait_kind == "pick":
+		_story_broadcast()
+		_send_all("_c_pick_open", [_director.picks.duplicate()])
+
+
 func _story_say(cmd: Dictionary) -> void:
+	_last_say = cmd
+	_resend_wait = RESEND_SEC
 	var whos: Array = cmd["who"]
 	var texts: Array = cmd["texts"]
 	for id in _players.keys():
 		var slot := int((_players[id] as Dictionary)["slot"])
+		if not _director.owes_ack(slot):
+			continue
 		var text := MapDef.fill_text(str(texts[slot]), _dialog_names(int(id)))
 		_send(int(id), "_c_scene_say", [int(cmd["seq"]), str(whos[slot]), text])
 
