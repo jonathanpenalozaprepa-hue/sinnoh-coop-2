@@ -1,0 +1,121 @@
+IMAGENES DE LOS POKEMON
+=======================
+
+Aqui van los PNG de los Pokemon. Si un PNG no existe, el juego dibuja una forma provisional
+generica (la misma para todos, del color de su tipo), asi que puedes ir agregando de a poco.
+
+  assets/pokemon/front/<nombre>.png   vista de FRENTE  (la usan los rivales)
+  assets/pokemon/back/<nombre>.png    vista de ESPALDA (la usan tus Pokemon)
+
+Si solo pones el de frente, tus Pokemon tambien se veran de frente (no falla nada).
+
+NOMBRES DE ARCHIVO (minusculas, en ingles, sin espacios). Tambien vale el numero de la
+Pokedex nacional con tres cifras (por ejemplo 387.png):
+
+  bulbasaur      001
+  ivysaur        002
+  venusaur       003
+  charmander     004
+  charmeleon     005
+  charizard      006
+  squirtle       007
+  wartortle      008
+  blastoise      009
+  pidgey         016
+  pidgeotto      017
+  pidgeot        018
+  rattata        019
+  raticate       020
+  spearow        021
+  fearow         022
+  sandshrew      027
+  sandslash      028
+  nidoran_f      029
+  nidorina       030
+  nidoqueen      031
+  nidoran_m      032
+  nidorino       033
+  nidoking       034
+  zubat          041
+  golbat         042
+  mankey         056
+  primeape       057
+  abra           063
+  kadabra        064
+  alakazam       065
+  machop         066
+  machoke        067
+  machamp        068
+  geodude        074
+  graveler       075
+  golem          076
+  onix           095
+  chikorita      152
+  bayleef        153
+  meganium       154
+  cyndaquil      155
+  quilava        156
+  typhlosion     157
+  totodile       158
+  croconaw       159
+  feraligatr     160
+  sentret        161
+  furret         162
+  hoothoot       163
+  noctowl        164
+  ledyba         165
+  ledian         166
+  crobat         169
+  steelix        208
+  treecko        252
+  grovyle        253
+  sceptile       254
+  torchic        255
+  combusken      256
+  blaziken       257
+  mudkip         258
+  marshtomp      259
+  swampert       260
+  poochyena      261
+  mightyena      262
+  zigzagoon      263
+  linoone        264
+  taillow        276
+  swellow        277
+  makuhita       296
+  hariyama       297
+  aron           304
+  lairon         305
+  aggron         306
+  turtwig        387
+  grotle         388
+  torterra       389
+  chimchar       390
+  monferno       391
+  infernape      392
+  piplup         393
+  prinplup       394
+  empoleon       395
+  starly         396
+  staravia       397
+  staraptor      398
+  bidoof         399
+  bibarel        400
+  kricketot      401
+  kricketune     402
+  shinx          403
+  luxio          404
+  luxray         405
+  cranidos       408
+  rampardos      409
+
+TAMANO: una imagen cuadrada (por ejemplo 80x80). Si el PNG trae varios cuadros apilados
+hacia abajo (por ejemplo 80x160), el juego usa el primero.
+
+IMPORTANTE (derechos de autor): el repositorio de GitHub es PUBLICO. Las imagenes oficiales
+de Nintendo / Game Freak / The Pokemon Company estan protegidas; si las subes, GitHub puede
+retirar el repositorio. Si vas a usarlas, hazlo con el repositorio en PRIVADO
+(Settings -> General -> Danger Zone -> Change visibility). Todo lo demas del juego
+(mapas, personajes, dialogos, interfaz) es original.
+
+Despues de subir los PNG a GitHub, la compilacion del APK los incluye sola.
