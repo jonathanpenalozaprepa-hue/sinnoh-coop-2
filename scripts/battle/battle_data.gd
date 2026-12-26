@@ -16,10 +16,10 @@ const DEFAULT_IV := 15
 const DEFAULT_EV := 0
 
 const CATEGORY_NAMES := {"physical": "Físico", "special": "Especial", "status": "Estado"}
-const STAT_NAMES := {"atk": "Ataque", "def": "Defensa", "spa": "Ataque Esp.", "spd": "Defensa Esp.", "spe": "Velocidad"}
+const STAT_NAMES := {"atk": "Ataque", "def": "Defensa", "spa": "Ataque Esp.", "spd": "Defensa Esp.", "spe": "Velocidad", "acc": "Precisión", "eva": "Evasión"}
 ## Con articulo, para frases: "El Ataque de X bajo."
-const STAT_LABELS := {"atk": "El Ataque", "def": "La Defensa", "spa": "El Ataque Esp.", "spd": "La Defensa Esp.", "spe": "La Velocidad"}
-const STAT_SHORT := {"atk": "ATQ", "def": "DEF", "spa": "A.ESP", "spd": "D.ESP", "spe": "VEL"}
+const STAT_LABELS := {"atk": "El Ataque", "def": "La Defensa", "spa": "El Ataque Esp.", "spd": "La Defensa Esp.", "spe": "La Velocidad", "acc": "La Precisión", "eva": "La Evasión"}
+const STAT_SHORT := {"atk": "ATQ", "def": "DEF", "spa": "A.ESP", "spd": "D.ESP", "spe": "VEL", "acc": "PREC", "eva": "EVA"}
 
 # Colores de interfaz por tipo (paleta propia).
 const TYPE_COLORS := {
@@ -53,6 +53,10 @@ static func effectiveness(atk_type: String, def_types: Array) -> float:
 	return m
 
 
+static func is_damaging(move_id: String) -> bool:
+	return str((MOVES[move_id] as Dictionary)["category"]) != "status"
+
+
 static func species_ids() -> Array:
 	return SPECIES.keys()
 
@@ -71,6 +75,58 @@ static func species_types(id: String) -> Array:
 	if SPECIES.has(id):
 		return (SPECIES[id] as Dictionary)["types"]
 	return ["normal"]
+
+
+## Especie a la que evoluciona al alcanzar ese nivel ("" si no toca). Las evoluciones por
+## piedra, intercambio o amistad estan en los datos, pero todavia no hay como activarlas.
+static func level_evolution(species: String, level: int) -> String:
+	if SPECIES.has(species):
+		for e in ((SPECIES[species] as Dictionary)["evolves"] as Array):
+			var evo: Dictionary = e
+			if str(evo["trigger"]) == "level" and level >= int(evo["level"]):
+				return str(evo["to"])
+	return ""
+
+
+## Objeto que hay que llevar para evolucionar al intercambiarse (se gasta).
+const TRADE_ITEMS := {"onix": "metal_coat"}
+
+
+## Especie a la que evoluciona al ser intercambiado llevando `item`, o "".
+static func trade_evolution(species: String, item: String) -> String:
+	if item == "everstone" and species != "kadabra":
+		return ""
+	if TRADE_ITEMS.has(species) and item != str(TRADE_ITEMS[species]):
+		return ""
+	if SPECIES.has(species):
+		for e in ((SPECIES[species] as Dictionary)["evolves"] as Array):
+			if str((e as Dictionary)["trigger"]) == "trade":
+				return str((e as Dictionary)["to"])
+	return ""
+
+
+const FRIEND_START := 70
+const FRIEND_EVOLVE := 220
+## Evoluciones por amistad que en Platino solo ocurren de dia.
+const DAY_ONLY := ["budew"]
+
+
+## Especie a la que evoluciona al subir de nivel con esa amistad, o "".
+static func friend_evolution(species: String, friendship: int, night: bool) -> String:
+	if friendship < FRIEND_EVOLVE or (night and DAY_ONLY.has(species)) or not SPECIES.has(species):
+		return ""
+	for e in ((SPECIES[species] as Dictionary)["evolves"] as Array):
+		if str((e as Dictionary)["trigger"]) == "friendship":
+			return str((e as Dictionary)["to"])
+	return ""
+
+
+static func stone_evolution(species: String, stone: String) -> String:
+	if SPECIES.has(species):
+		for e in ((SPECIES[species] as Dictionary)["evolves"] as Array):
+			if str((e as Dictionary)["trigger"]) == "item" and str((e as Dictionary)["item"]) == stone:
+				return str((e as Dictionary)["to"])
+	return ""
 
 
 ## Estadisticas de combate (generacion 3 en adelante) con naturaleza neutra.
@@ -99,6 +155,35 @@ static func moves_at_level(species: String, level: int) -> Array:
 			known.append(mid)
 	if known.is_empty():
 		known = ["tackle"]
-	while known.size() > 4:
-		known.remove_at(0)
-	return known
+	if known.size() <= 4:
+		return known
+	var last := known.slice(known.size() - 4)
+	if not last.any(is_damaging):
+		# Que no se quede solo con ataques de estado si conoce alguno de dano.
+		for j in range(known.size() - 5, -1, -1):
+			if is_damaging(str(known[j])):
+				last[0] = known[j]
+				break
+	return last
+
+
+const HIDDEN_SLOT := 2
+
+
+static func ability_of(species: String, slot: int) -> String:
+	if slot == HIDDEN_SLOT and SPECIES.has(species) and str((SPECIES[species] as Dictionary)["hidden"]) != "":
+		return str((SPECIES[species] as Dictionary)["hidden"])
+	var list: Array = (SPECIES[species] as Dictionary)["abilities"] if SPECIES.has(species) else []
+	return "" if list.is_empty() else str(list[absi(slot) % list.size()])
+
+
+static func ability_name(id: String) -> String:
+	return str((DexData.ABILITIES[id] as Dictionary)["name"]) if DexData.ABILITIES.has(id) else ""
+
+
+## "m", "f" o "" (sin sexo). roll: 0..99.
+static func sex_of(species: String, roll: int) -> String:
+	var rate := int((SPECIES[species] as Dictionary)["female"]) if SPECIES.has(species) else -1
+	if rate < 0:
+		return ""
+	return "f" if float(roll % 100) < rate * 12.5 else "m"

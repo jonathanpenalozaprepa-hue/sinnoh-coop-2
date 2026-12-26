@@ -8,7 +8,11 @@ const DIR := "res://maps/"
 const EXT := ".json"
 const DEFAULT_MAP := "pueblo"
 ## El orden de esta lista es el indice de mapa que viaja por la red; solo se pueden anadir al final.
-const IDS := ["pueblo", "casa_roja", "casa_azul", "laboratorio", "casa_vecina", "ruta_201", "lago_veraz"]
+const IDS := ["pueblo", "casa_roja", "casa_azul", "laboratorio", "casa_vecina", "ruta_201", "lago_veraz", "pueblo_arena", "ruta_202", "ciudad_jubileo", "ruta_203", "ciudad_pirita",
+	"lab_serbal", "centro_arena", "tienda_arena", "casa_arena_1", "casa_arena_2", "escuela", "poketch", "centro_jubileo", "tienda_jubileo",
+	"casa_jubileo_1", "casa_jubileo_2", "casa_jubileo_3", "casa_jubileo_4", "centro_pirita", "tienda_pirita", "gimnasio_pirita",
+	"casa_pirita_1", "casa_pirita_2", "casa_pirita_3", "casa_pirita_4",
+	"puerta_pirita_1", "puerta_pirita_2", "mina_pirita_1", "mina_pirita_2", "galeria_antigua", "tv_jubileo"]
 
 static var _cache: Dictionary = {}
 
@@ -74,6 +78,8 @@ static func parse(map_id: String, raw: Dictionary) -> MapDef:
 	m.kind = str(mprops.get("tipo", "exterior"))
 	m.theme = str(mprops.get("tema", "casa" if m.kind == "interior" else ""))
 	m.encounters = parse_encounters(str(mprops.get("encuentros", "")))
+	m.encounters_day = parse_encounters(str(mprops.get("encuentros_tarde", "")))
+	m.encounters_night = parse_encounters(str(mprops.get("encuentros_noche", "")))
 	var w := int(raw.get("width", 0))
 	var h := int(raw.get("height", 0))
 
@@ -108,6 +114,24 @@ static func parse(map_id: String, raw: Dictionary) -> MapDef:
 			for o in (ld.get("objects", []) as Array):
 				_parse_object(m, o as Dictionary)
 	m.rows = rows
+	for t in TrainerData.LIST:
+		if str(t["map"]) == map_id:
+			m.npcs.append({"name": str(t["name"]), "tile": Vector2i(int(t["tile"][0]), int(t["tile"][1])),
+				"facing": MapDef.facing_from_text(str(t["facing"])), "sprite": str(t["sprite"]), "text": str(t["after"]),
+				"texts": [], "from": 0, "to": StoryData.NEVER, "flag": "", "trainer": str(t.get("alias", t["id"])), "sight": int(t["sight"])})
+	for n in StoryData.STORY_NPCS:
+		if str(n[0]) == map_id:
+			m.npcs.append({"name": str(n[1]), "tile": Vector2i(int(n[3]), int(n[4])), "facing": MapDef.facing_from_text(str(n[5])),
+				"sprite": str(n[2]), "text": str(n[7]), "texts": [], "from": int(n[6]), "to": int(n[6]), "flag": ""})
+	for step in StoryData.ZONES:
+		var z: Array = StoryData.ZONES[step]
+		if str(z[0]) != map_id:
+			continue
+		var tiles: Array = []
+		for ty in int(z[5]):
+			for tx in int(z[4]):
+				tiles.append(Vector2i(int(z[2]) + tx, int(z[3]) + ty))
+		m.zones.append({"event": str(z[1]), "step": int(step), "tiles": tiles})
 	m.rebuild_index()
 	return m
 

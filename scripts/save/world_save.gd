@@ -12,7 +12,11 @@ extends RefCounted
 
 const FORMAT := 1
 const MAX_TEAM := 6
+const BOXES := 8            # cajas del PC
+const BOX_SIZE := 30
 const MAX_NAME := 16
+const START_BALLS := 10
+const MIN_BALLS := 5        # al ganar un combate salvaje se encuentra una si quedan menos
 const CODE_PREFIX := "SCW1"
 
 
@@ -27,6 +31,7 @@ static func new_world(world_name: String) -> Dictionary:
 		"revision": 0,
 		"stats": {"battles": 0, "wins": 0, "losses": 0},
 		"story": StoryData.default_state(),
+		"clock": DayClock.START,
 		"slots": [_new_slot(0), _new_slot(1)],
 	}
 
@@ -52,6 +57,7 @@ static func _new_slot(slot: int) -> Dictionary:
 		"tile": [spawn.x, spawn.y],
 		"facing": [0, -1],
 		"team": [],
+		"balls": START_BALLS,
 		"battles": 0,
 		"wins": 0,
 		"losses": 0,
@@ -111,6 +117,7 @@ static func sanitize(raw: Variant) -> Dictionary:
 			"losses": maxi(0, int(stats_in.get("losses", 0))),
 		},
 		"story": StoryData.sanitize(d.get("story", null)),
+		"clock": fposmod(float(d.get("clock", DayClock.START)), DayClock.DAY),
 		"slots": [],
 	}
 	var slots_in: Array = slots_raw
@@ -141,7 +148,41 @@ static func _sanitize_slot(raw: Variant, slot: int) -> Dictionary:
 		base["facing"] = [0, 1]
 	for k in ["battles", "wins", "losses"]:
 		base[k] = maxi(0, int(s.get(k, 0)))
+	base["balls"] = clampi(int(s.get("balls", START_BALLS)), 0, 99)
 	base["team"] = _sanitize_team(s.get("team", null))
+	if typeof(s.get("boxes", null)) == TYPE_ARRAY:
+		var kept_boxes: Array = []
+		for k in BOXES:
+			kept_boxes.append(_sanitize_team((s["boxes"] as Array)[k] if k < (s["boxes"] as Array).size() else [], BOX_SIZE))
+		base["boxes"] = kept_boxes
+	if s.has("money"):
+		base["money"] = clampi(int(s["money"]), 0, 999999)
+	if typeof(s.get("bag", null)) == TYPE_DICTIONARY:
+		var bag := {}
+		for k in s["bag"]:
+			if ItemData.exists(str(k)):
+				bag[str(k)] = clampi(int(s["bag"][k]), 0, 99)
+		base["bag"] = bag
+	for list_key in ["keys", "seen", "caught"]:
+		if typeof(s.get(list_key, null)) == TYPE_ARRAY:
+			var kept: Array = []
+			for x in s[list_key]:
+				if typeof(x) == TYPE_STRING and (ItemData.KEY_ITEMS.has(x) if list_key == "keys" else BattleData.has_species(x)):
+					kept.append(x)
+			base[list_key] = kept
+	if typeof(s.get("taken", null)) == TYPE_ARRAY:
+		base["taken"] = (s["taken"] as Array).filter(func(x): return typeof(x) == TYPE_STRING and x.length() < 60)
+	for counter in ["repel", "steps"]:
+		if s.has(counter):
+			base[counter] = clampi(int(s[counter]), 0, 9999999)
+	if s.has("coupons") and typeof(s["coupons"]) == TYPE_ARRAY:
+		base["coupons"] = (s["coupons"] as Array).filter(func(x): return StoryData.COUPON_NPCS.has(x))
+	if MapData.is_valid_id(str(s.get("respawn", ""))):
+		base["respawn"] = str(s["respawn"])
+		base["respawn_tile"] = _vec2(s.get("respawn_tile", null), [5, 7])
+	var beaten: Variant = s.get("beaten", null)
+	if typeof(beaten) == TYPE_ARRAY:
+		base["beaten"] = (beaten as Array).filter(func(x): return typeof(x) == TYPE_STRING and not TrainerData.get_trainer(x).is_empty())
 	return base
 
 
@@ -161,24 +202,59 @@ static func _vec2(raw: Variant, fallback: Array) -> Array:
 	return fallback.duplicate()
 
 
-static func _sanitize_team(raw: Variant) -> Array:
+static func _sanitize_team(raw: Variant, limit: int = MAX_TEAM) -> Array:
 	var out: Array = []
 	if typeof(raw) != TYPE_ARRAY:
 		return out
 	var known: Array = BattleData.species_ids()
 	for m in raw:
-		if out.size() >= MAX_TEAM:
+		if out.size() >= limit:
 			break
 		if typeof(m) != TYPE_DICTIONARY:
 			continue
 		var sp := str((m as Dictionary).get("species", ""))
 		if not known.has(sp):
 			continue
-		out.append({
+		var entry := {
 			"species": sp,
 			"level": clampi(int((m as Dictionary).get("level", 1)), 1, 100),
 			"nick": clean_name(str((m as Dictionary).get("nick", "")), "").left(12),
-		})
+		}
+		if (m as Dictionary).has("hp"):
+			entry["hp"] = clampi(int(m["hp"]), 0, max_hp(entry))
+		if ["par", "slp", "frz", "brn", "psn", "tox"].has(str((m as Dictionary).get("status", ""))):
+			entry["status"] = str(m["status"])
+		for key in ["ab", "sx", "fr"]:
+			if (m as Dictionary).has(key):
+				entry[key] = clampi(int(m[key]), 0, 255 if key == "fr" else 99)
+		if (m as Dictionary).has("xp"):
+			var lv := int(entry["level"])
+			entry["xp"] = clampi(int((m as Dictionary)["xp"]), lv * lv * lv, (lv + 1) * (lv + 1) * (lv + 1) - 1)
+		for key in ["moves", "learn"]:
+			if typeof(m.get(key, null)) == TYPE_ARRAY:
+				var list: Array = []
+				for id in m[key]:
+					if typeof(id) == TYPE_STRING and BattleData.MOVES.has(id) and not list.has(id):
+						list.append(id)
+				if key == "moves":
+					list = list.slice(0, 4)
+				if not list.is_empty():
+					entry[key] = list
+		if ItemData.ITEMS.has(str(m.get("item", ""))) and str(m["item"]) != "ball":
+			entry["item"] = str(m["item"])
+		if typeof(m.get("ppup", null)) == TYPE_DICTIONARY:
+			var ups := {}
+			for id in m["ppup"]:
+				if BattleData.MOVES.has(str(id)):
+					ups[str(id)] = clampi(int(m["ppup"][id]), 0, 3)
+			entry["ppup"] = ups
+		if typeof(m.get("pp", null)) == TYPE_DICTIONARY:
+			var pp := {}
+			for id in m["pp"]:
+				if BattleData.MOVES.has(str(id)):
+					pp[str(id)] = clampi(int(m["pp"][id]), 0, max_pp(entry, str(id)))
+			entry["pp"] = pp
+		out.append(entry)
 	return out
 
 
@@ -254,7 +330,7 @@ static func slot_tile(world: Dictionary, slot: int, avoid: Vector2i = Vector2i(-
 	var m := MapData.get_map(slot_map(world, slot))
 	var t: Array = s["tile"]
 	var tile := Vector2i(int(t[0]), int(t[1]))
-	if m.is_walkable(tile) and tile != avoid and not m.doors.has(tile):
+	if (m.is_walkable(tile) or rock_broken(world, slot, m.id, tile)) and tile != avoid and not m.doors.has(tile):
 		return tile
 	for sp in m.spawns:
 		if sp != avoid:
@@ -279,8 +355,550 @@ static func lead_spec(world: Dictionary, slot: int) -> Dictionary:
 	return {"species": str(m["species"]), "level": int(m["level"])}
 
 
+## Equipo completo para el combate; "idx" es su posicion guardada.
+static func team_specs(world: Dictionary, slot: int) -> Array:
+	var out: Array = []
+	var team: Array = ((world["slots"] as Array)[slot] as Dictionary)["team"]
+	for k in team.size():
+		var m: Dictionary = team[k]
+		var spec := {"species": str(m["species"]), "level": int(m["level"]), "idx": k}
+		for key in ["hp", "status", "ab", "sx", "moves", "pp", "ppup", "item"]:
+			if m.has(key):
+				spec[key] = m[key]
+		out.append(spec)
+	return out
+
+
+static func max_hp(mon: Dictionary) -> int:
+	return int(BattleData.calc_stats(str(mon["species"]), int(mon["level"]))["hp"])
+
+
+static func slot_data(world: Dictionary, slot: int) -> Dictionary:
+	return (world["slots"] as Array)[slot]
+
+
+static func money(world: Dictionary, slot: int) -> int:
+	return int(slot_data(world, slot).get("money", ItemData.START_MONEY))
+
+
+static func add_money(world: Dictionary, slot: int, n: int) -> void:
+	slot_data(world, slot)["money"] = clampi(money(world, slot) + n, 0, 999999)
+
+
+static func item_count(world: Dictionary, slot: int, id: String) -> int:
+	if id == "ball":
+		return balls(world, slot)
+	return int((slot_data(world, slot).get("bag", {}) as Dictionary).get(id, 0))
+
+
+static func add_item(world: Dictionary, slot: int, id: String, n: int) -> void:
+	if id == "ball":
+		set_balls(world, slot, balls(world, slot) + n)
+		return
+	var s := slot_data(world, slot)
+	if not s.has("bag"):
+		s["bag"] = {}
+	s["bag"][id] = clampi(item_count(world, slot, id) + n, 0, 99)
+
+
+static func add_to_list(world: Dictionary, slot: int, key: String, value: String) -> void:
+	var s := slot_data(world, slot)
+	if not s.has(key):
+		s[key] = []
+	if not (s[key] as Array).has(value):
+		(s[key] as Array).append(value)
+
+
+static func heal_team(world: Dictionary, slot: int) -> void:
+	for m in slot_data(world, slot)["team"]:
+		(m as Dictionary).erase("hp")
+		(m as Dictionary).erase("status")
+		(m as Dictionary).erase("pp")
+
+
+static func team_down(world: Dictionary, slot: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	return not team.is_empty() and team.all(func(m): return int((m as Dictionary).get("hp", 1)) <= 0)
+
+
+## Usa un objeto sobre un Pokemon fuera de combate. Devuelve el mensaje, o "" si no tendria efecto.
+static func use_item(world: Dictionary, slot: int, id: String, index: int) -> String:
+	var team: Array = slot_data(world, slot)["team"]
+	if id == "ball" or index < 0 or index >= team.size() or item_count(world, slot, id) <= 0:
+		return ""
+	var item: Dictionary = ItemData.info(id)
+	var m: Dictionary = team[index]
+	var full := max_hp(m)
+	var hp := int(m.get("hp", full))
+	if item.has("stone"):
+		var to := BattleData.stone_evolution(str(m["species"]), id)
+		if to == "":
+			return ""
+		var old_name := BattleData.species_name(str(m["species"]))
+		ensure_moves(m)
+		m["species"] = to
+		if m.has("hp") and hp > 0:
+			m["hp"] = hp + maxi(0, max_hp(m) - full)
+		var out: Array = ["¡%s evolucionó a %s!" % [old_name, BattleData.species_name(to)]]
+		_learn_at(m, int(m["level"]), BattleData.species_name(to), out)
+		add_to_list(world, slot, "seen", to)
+		add_to_list(world, slot, "caught", to)
+		add_item(world, slot, id, -1)
+		return " ".join(PackedStringArray(out))
+	if item.has("revive"):
+		if hp > 0:
+			return ""
+		m["hp"] = full if item.has("full") else maxi(1, full / 2)
+		m.erase("status")
+	elif item.has("heal") or item.has("heal_frac"):
+		if hp <= 0 or hp >= full:
+			return ""
+		m["hp"] = mini(full, hp + (int(item["heal"]) if item.has("heal") else full / int(item["heal_frac"])))
+	elif item.has("cure"):
+		if hp <= 0 or not (item["cure"] as Array).has(str(m.get("status", ""))):
+			return ""
+		m.erase("status")
+	else:
+		return ""
+	add_item(world, slot, id, -1)
+	return "%s usado en %s." % [ItemData.item_name(id), BattleData.species_name(str(m["species"]))]
+
+
+static func can_learn(mon: Dictionary, id: String) -> bool:
+	if not DexData.MACHINES.has(id):
+		return false
+	var move := str(DexData.MACHINES[id])
+	return (BattleData.SPECIES[str(mon["species"])]["tm"] as Array).has(id) and not known_moves(mon).has(move)
+
+
+static func known_moves(mon: Dictionary) -> Array:
+	var copy := mon.duplicate(true)
+	ensure_moves(copy)
+	return copy["moves"]
+
+
+## Enseña una MT/MO. `forget` = ataque que se olvida (solo si ya tiene cuatro). Las MT se gastan.
+static func teach(world: Dictionary, slot: int, index: int, id: String, forget: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size() or not can_learn(team[index], id):
+		return false
+	var reusable := bool(ItemData.info(id)["reusable"])
+	var owned := item_count(world, slot, id) > 0 or (id == "hm06" and (slot_data(world, slot).get("keys", []) as Array).has("golpe_roca"))
+	if not owned:
+		return false
+	var m: Dictionary = team[index]
+	ensure_moves(m)
+	var moves: Array = m["moves"]
+	var move := str(DexData.MACHINES[id])
+	if moves.size() < 4:
+		moves.append(move)
+	elif forget >= 0 and forget < moves.size():
+		(m.get("pp", {}) as Dictionary).erase(moves[forget])
+		(m.get("ppup", {}) as Dictionary).erase(moves[forget])
+		moves[forget] = move
+	else:
+		return false
+	if not reusable:
+		add_item(world, slot, id, -1)
+	return true
+
+
+## Equipa un objeto de la mochila (el que llevara antes vuelve a ella).
+static func give_item(world: Dictionary, slot: int, index: int, id: String) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size() or id == "ball" or DexData.MACHINES.has(id) or not ItemData.ITEMS.has(id) or item_count(world, slot, id) <= 0:
+		return false
+	take_item(world, slot, index)
+	team[index]["item"] = id
+	add_item(world, slot, id, -1)
+	return true
+
+
+static func take_item(world: Dictionary, slot: int, index: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size() or str((team[index] as Dictionary).get("item", "")) == "":
+		return false
+	var id := str(team[index]["item"])
+	if item_count(world, slot, id) >= 99:
+		return false
+	add_item(world, slot, id, 1)
+	team[index].erase("item")
+	return true
+
+
+static func sell_item(world: Dictionary, slot: int, id: String) -> bool:
+	var price := int(ItemData.info(id).get("sell", 0))
+	if price <= 0 or item_count(world, slot, id) <= 0:
+		return false
+	add_item(world, slot, id, -1)
+	add_money(world, slot, price)
+	return true
+
+
+static func taken(world: Dictionary, slot: int, id: String) -> bool:
+	return (slot_data(world, slot).get("taken", []) as Array).has(id)
+
+
+## Rocas de las cuevas (casilla "Q") que se rompen con Golpe Roca. Rotas quedan para los dos.
+static func is_rock(map_id: String, tile: Vector2i) -> bool:
+	var m := MapData.get_map(map_id)
+	return m.theme == "cueva" and m.tile_at(tile) == "Q"
+
+
+static func rock_id(map_id: String, tile: Vector2i) -> String:
+	return "rock_%s_%d_%d" % [map_id, tile.x, tile.y]
+
+
+static func rock_broken(world: Dictionary, slot: int, map_id: String, tile: Vector2i) -> bool:
+	return is_rock(map_id, tile) and taken(world, slot, rock_id(map_id, tile))
+
+
+static func max_pp(m: Dictionary, id: String) -> int:
+	var top := int(BattleData.MOVES[id]["pp"])
+	return top + top * int((m.get("ppup", {}) as Dictionary).get(id, 0)) / 5
+
+
+## Mas PP sobre el ataque numero `move` del Pokemon `index` (tres veces como mucho).
+static func use_pp_up(world: Dictionary, slot: int, index: int, move: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size() or item_count(world, slot, "pp_up") <= 0:
+		return false
+	var m: Dictionary = team[index]
+	ensure_moves(m)
+	if move < 0 or move >= (m["moves"] as Array).size():
+		return false
+	var id := str(m["moves"][move])
+	var ups: Dictionary = m.get("ppup", {})
+	if int(ups.get(id, 0)) >= 3 or int(BattleData.MOVES[id]["pp"]) < 5:
+		return false
+	var before := max_pp(m, id)
+	ups[id] = int(ups.get(id, 0)) + 1
+	m["ppup"] = ups
+	if (m.get("pp", {}) as Dictionary).has(id):
+		m["pp"][id] = int(m["pp"][id]) + max_pp(m, id) - before
+	add_item(world, slot, "pp_up", -1)
+	return true
+
+
+# ---------------------------------------------------------------- loteria
+
+const LOTTERY_PRIZES := ["", "ultra_ball", "pp_up", "exp_share", "max_revive", "master_ball"]   # por cifras iguales
+
+
+static func trainer_id(world: Dictionary, slot: int) -> int:
+	return hash("%s:%d" % [str(world.get("world_id", "")), slot]) % 100000
+
+
+static func lottery_number(world: Dictionary, date: String) -> int:
+	return hash("%s#%s" % [str(world.get("world_id", "")), date]) % 100000
+
+
+## Cifras iguales contando desde la derecha.
+static func lottery_matches(a: int, b: int) -> int:
+	var x := "%05d" % a
+	var y := "%05d" % b
+	var n := 0
+	while n < 5 and x[4 - n] == y[4 - n]:
+		n += 1
+	return n
+
+
+static func has_species_in_team(world: Dictionary, slot: int, species: String) -> int:
+	var team: Array = slot_data(world, slot)["team"]
+	for i in team.size():
+		var sp := str(team[i]["species"])
+		if sp == species or (species == "geodude" and sp == "graveler"):
+			return i
+	return -1
+
+
+static func has_beaten(world: Dictionary, slot: int, id: String) -> bool:
+	return (((world["slots"] as Array)[slot] as Dictionary).get("beaten", []) as Array).has(id)
+
+
+static func set_beaten(world: Dictionary, slot: int, id: String) -> void:
+	var s: Dictionary = (world["slots"] as Array)[slot]
+	if not s.has("beaten"):
+		s["beaten"] = []
+	if not (s["beaten"] as Array).has(id):
+		(s["beaten"] as Array).append(id)
+
+
 static func has_team(world: Dictionary, slot: int) -> bool:
 	return not ((((world["slots"] as Array)[slot]) as Dictionary)["team"] as Array).is_empty()
+
+
+# ---------------------------------------------------------------- experiencia y captura
+
+static func balls(world: Dictionary, slot: int) -> int:
+	return int(((world["slots"] as Array)[slot] as Dictionary).get("balls", START_BALLS))
+
+
+static func set_balls(world: Dictionary, slot: int, n: int) -> void:
+	((world["slots"] as Array)[slot] as Dictionary)["balls"] = clampi(n, 0, 99)
+
+
+static func team_size(world: Dictionary, slot: int) -> int:
+	return (((world["slots"] as Array)[slot] as Dictionary)["team"] as Array).size()
+
+
+## Fija habilidad y sexo a los Pokemon que aun no los tienen (partidas anteriores, iniciales).
+static func ensure_traits(world: Dictionary) -> void:
+	# MT76 de Roco: tambien para quien gano la medalla antes de que existieran las MT.
+	for slot in (world["slots"] as Array).size():
+		if has_beaten(world, slot, "gym_roco") and not taken(world, slot, "tm76"):
+			if item_count(world, slot, "tm76") == 0:
+				add_item(world, slot, "tm76", 1)
+			var data: Dictionary = world["slots"][slot]
+			if not data.has("taken"):
+				data["taken"] = []
+			(data["taken"] as Array).append("tm76")
+	for s in world["slots"]:
+		var all: Array = ((s as Dictionary)["team"] as Array).duplicate()
+		for box in (s as Dictionary).get("boxes", []):
+			all.append_array(box)
+		for m in all:
+			ensure_moves(m)
+			if not m.has("ab"):
+				m["ab"] = randi() % 2
+			if not m.has("sx"):
+				m["sx"] = randi() % 100
+
+
+static func add_to_team(world: Dictionary, slot: int, species: String, level: int, traits: Dictionary = {}) -> bool:
+	if team_size(world, slot) >= MAX_TEAM:
+		return false
+	(((world["slots"] as Array)[slot] as Dictionary)["team"] as Array).append({"species": species, "level": level, "nick": ""})
+	var added: Dictionary = (((world["slots"] as Array)[slot] as Dictionary)["team"] as Array).back()
+	for key in ["ab", "sx", "hp"]:
+		if traits.has(key):
+			added[key] = int(traits[key])
+	for key in ["item", "status"]:
+		if traits.has(key):
+			added[key] = str(traits[key])
+	ensure_traits(world)
+	return true
+
+
+## Los ataques quedan guardados: desde ahi solo cambian al aprender.
+static func ensure_moves(m: Dictionary) -> void:
+	if m.has("moves"):
+		return
+	var moves: Array = BattleData.moves_at_level(str(m["species"]), int(m["level"])).duplicate()
+	if moves.size() < 4 and not moves.any(BattleData.is_damaging):
+		moves.append("tackle")
+	m["moves"] = moves
+
+
+static func _learn_at(m: Dictionary, level: int, name: String, out: Array) -> void:
+	for entry in BattleData.SPECIES[str(m["species"])]["learnset"]:
+		var id := str(entry[1])
+		if int(entry[0]) != level or not BattleData.MOVES.has(id) or not bool(BattleData.MOVES[id]["implemented"]):
+			continue
+		var moves: Array = m["moves"]
+		if moves.has(id) or (m.get("learn", []) as Array).has(id):
+			continue
+		var shown := str(BattleData.MOVES[id]["name"])
+		if moves.size() < 4:
+			moves.append(id)
+			out.append("¡%s aprendió %s!" % [name, shown])
+		else:
+			if not m.has("learn"):
+				m["learn"] = []
+			(m["learn"] as Array).append(id)
+			out.append("%s quiere aprender %s." % [name, shown])
+
+
+## Responde a un ataque pendiente: `forget` = posicion del que se olvida, o -1 para no aprenderlo.
+static func learn_move(world: Dictionary, slot: int, index: int, move: String, forget: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size():
+		return false
+	var m: Dictionary = team[index]
+	var pending: Array = m.get("learn", [])
+	if not pending.has(move) or forget < -1 or forget >= (m.get("moves", []) as Array).size():
+		return false
+	if forget >= 0:
+		(m.get("pp", {}) as Dictionary).erase(m["moves"][forget])
+		(m.get("ppup", {}) as Dictionary).erase(m["moves"][forget])
+		m["moves"][forget] = move
+	pending.erase(move)
+	if pending.is_empty():
+		m.erase("learn")
+	return true
+
+
+# ---------------------------------------------------------------- PC
+
+static func boxes(world: Dictionary, slot: int) -> Array:
+	var s := slot_data(world, slot)
+	if not s.has("boxes"):
+		var fresh: Array = []
+		for k in BOXES:
+			fresh.append([])
+		s["boxes"] = fresh
+	return s["boxes"]
+
+
+static func has_room(world: Dictionary, slot: int) -> bool:
+	return team_size(world, slot) < MAX_TEAM or boxes(world, slot).any(func(b): return (b as Array).size() < BOX_SIZE)
+
+
+## Un Pokemon atrapado va al equipo o, si esta lleno, a la primera caja con sitio.
+## Devuelve 0 (equipo), el numero de caja (1..) o -1 si no cabe.
+static func add_caught(world: Dictionary, slot: int, species: String, level: int, traits: Dictionary = {}) -> int:
+	if add_to_team(world, slot, species, level, traits):
+		return 0
+	var all := boxes(world, slot)
+	for k in BOXES:
+		if (all[k] as Array).size() < BOX_SIZE:
+			var mon := {"species": species, "level": level, "nick": ""}
+			for key in ["ab", "sx"]:
+				if traits.has(key):
+					mon[key] = int(traits[key])
+			if traits.has("item"):
+				mon["item"] = str(traits["item"])
+			(all[k] as Array).append(mon)
+			ensure_traits(world)
+			return k + 1
+	return -1
+
+
+## Del equipo a una caja (queda curado). Nunca deja al jugador sin un Pokemon en pie.
+static func deposit(world: Dictionary, slot: int, index: int, box: int) -> bool:
+	var team: Array = slot_data(world, slot)["team"]
+	if index < 0 or index >= team.size() or box < 0 or box >= BOXES or (boxes(world, slot)[box] as Array).size() >= BOX_SIZE:
+		return false
+	var rest := team.duplicate()
+	rest.remove_at(index)
+	if not rest.any(func(m): return int((m as Dictionary).get("hp", 1)) > 0):
+		return false
+	var mon: Dictionary = team[index]
+	for key in ["hp", "status", "pp"]:
+		mon.erase(key)
+	team.remove_at(index)
+	(boxes(world, slot)[box] as Array).append(mon)
+	return true
+
+
+static func withdraw(world: Dictionary, slot: int, box: int, index: int) -> bool:
+	if box < 0 or box >= BOXES or team_size(world, slot) >= MAX_TEAM:
+		return false
+	var from: Array = boxes(world, slot)[box]
+	if index < 0 or index >= from.size():
+		return false
+	(slot_data(world, slot)["team"] as Array).append(from[index])
+	from.remove_at(index)
+	return true
+
+
+## Pone al frente (el que combate) el Pokemon de la posicion `index`.
+static func set_lead(world: Dictionary, slot: int, index: int) -> bool:
+	var team: Array = ((world["slots"] as Array)[slot] as Dictionary)["team"]
+	if index <= 0 or index >= team.size():
+		return false
+	var m: Variant = team[index]
+	team.remove_at(index)
+	team.push_front(m)
+	return true
+
+
+## Experiencia al primer Pokemon (curva "media rapida": nivel al cubo). Devuelve los mensajes a mostrar.
+static func grant_xp(world: Dictionary, slot: int, amount: int, index: int = 0, night: bool = false) -> Array:
+	var team: Array = ((world["slots"] as Array)[slot] as Dictionary)["team"]
+	var out: Array = []
+	if index < 0 or index >= team.size() or amount <= 0:
+		return out
+	var m: Dictionary = team[index]
+	var level := int(m["level"])
+	if level >= 100:
+		return out
+	var xp := int(m.get("xp", level * level * level)) + amount
+	var name := BattleData.species_name(str(m["species"]))
+	out.append("%s gana %d puntos de experiencia." % [name, amount])
+	ensure_moves(m)
+	add_friendship(m, 3)      # cada combate ganado
+	var before := level
+	while level < 100 and xp >= (level + 1) * (level + 1) * (level + 1):
+		level += 1
+		out.append("¡%s sube al nivel %d!" % [name, level])
+		_learn_at(m, level, name, out)
+		add_friendship(m, 10)
+	var evolved := BattleData.level_evolution(str(m["species"]), level)
+	if evolved == "" and level > before:
+		evolved = BattleData.friend_evolution(str(m["species"]), friendship(m), night)
+	if str(m.get("item", "")) == "everstone":
+		evolved = ""
+	if evolved != "":
+		m["species"] = evolved
+		out.append("¡%s evolucionó a %s!" % [name, BattleData.species_name(evolved)])
+		_learn_at(m, level, BattleData.species_name(evolved), out)
+	if m.has("hp") and int(m["hp"]) > 0:
+		var old_max := max_hp({"species": str(m["species"]), "level": int(m["level"])})
+		m["hp"] = int(m["hp"]) + maxi(0, max_hp({"species": str(m["species"]), "level": level}) - old_max)
+	m["level"] = level
+	m["xp"] = mini(xp, (level + 1) * (level + 1) * (level + 1) - 1)
+	return out
+
+
+# ---------------------------------------------------------------- intercambio entre jugadores
+
+## El cambio no puede dejar a nadie con todo el equipo debilitado.
+static func can_swap(world: Dictionary, a: int, ia: int, b: int, ib: int) -> bool:
+	if ia < 0 or ia >= team_size(world, a) or ib < 0 or ib >= team_size(world, b):
+		return false
+	for side in [[a, ia, b, ib], [b, ib, a, ia]]:
+		var team: Array = (slot_data(world, side[0])["team"] as Array).duplicate()
+		team[side[1]] = (slot_data(world, side[2])["team"] as Array)[side[3]]
+		if team.all(func(m): return int((m as Dictionary).get("hp", 1)) <= 0):
+			return false
+	return true
+
+
+## Cambia un Pokemon por otro (con objeto, ataques, PS y experiencia) y evoluciona al que corresponda.
+## Devuelve [mensajes para `a`, mensajes para `b`], o [] si no se puede.
+static func swap_mons(world: Dictionary, a: int, ia: int, b: int, ib: int) -> Array:
+	if not can_swap(world, a, ia, b, ib):
+		return []
+	var ta: Array = slot_data(world, a)["team"]
+	var tb: Array = slot_data(world, b)["team"]
+	var ma: Dictionary = ta[ia]
+	var mb: Dictionary = tb[ib]
+	ta[ia] = mb
+	tb[ib] = ma
+	return [_receive(world, a, mb), _receive(world, b, ma)]
+
+
+static func _receive(world: Dictionary, slot: int, m: Dictionary) -> Array:
+	var species := str(m["species"])
+	var name := BattleData.species_name(species)
+	var out: Array = ["¡Recibiste a %s!" % name]
+	add_to_list(world, slot, "seen", species)
+	add_to_list(world, slot, "caught", species)
+	m.erase("fr")      # la amistad vuelve a empezar con el nuevo entrenador
+	var evolved := BattleData.trade_evolution(species, str(m.get("item", "")))
+	if evolved == "":
+		return out
+	var old_max := max_hp(m)
+	ensure_moves(m)
+	m["species"] = evolved
+	if BattleData.TRADE_ITEMS.has(species):
+		m.erase("item")
+	if m.has("hp") and int(m["hp"]) > 0:
+		m["hp"] = int(m["hp"]) + maxi(0, max_hp(m) - old_max)
+	out.append("¡%s evolucionó a %s!" % [name, BattleData.species_name(evolved)])
+	_learn_at(m, int(m["level"]), BattleData.species_name(evolved), out)
+	add_to_list(world, slot, "seen", evolved)
+	add_to_list(world, slot, "caught", evolved)
+	return out
+
+
+static func friendship(m: Dictionary) -> int:
+	return int(m.get("fr", BattleData.FRIEND_START))
+
+
+static func add_friendship(m: Dictionary, n: int) -> void:
+	m["fr"] = clampi(friendship(m) + n, 0, 255)
 
 
 # ---------------------------------------------------------------- historia
@@ -314,15 +932,17 @@ static func give_starters(world: Dictionary, picks: Array, twins: Dictionary) ->
 	for slot in 2:
 		var s: Dictionary = (world["slots"] as Array)[slot]
 		s["team"] = [{"species": str(picks[slot]), "level": StoryData.STARTER_LEVEL, "nick": ""}]
+		add_to_list(world, slot, "seen", str(picks[slot]))
+		add_to_list(world, slot, "caught", str(picks[slot]))
 	return true
 
 
-static func record_battle(world: Dictionary, won: bool) -> void:
+static func record_battle(world: Dictionary, won: bool, who: Array = [0, 1]) -> void:
 	var st: Dictionary = world["stats"]
 	st["battles"] = int(st["battles"]) + 1
 	st[("wins" if won else "losses")] = int(st["wins" if won else "losses"]) + 1
-	for s in (world["slots"] as Array):
-		var sd: Dictionary = s
+	for slot in who:
+		var sd: Dictionary = (world["slots"] as Array)[slot]
 		sd["battles"] = int(sd["battles"]) + 1
 		sd[("wins" if won else "losses")] = int(sd["wins" if won else "losses"]) + 1
 

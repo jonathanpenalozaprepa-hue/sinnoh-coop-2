@@ -6,6 +6,9 @@ Aldea de prueba con dos jugadores en el mismo mundo, conexión anfitrión/invita
 
 | Función | Estado |
 |---|---|
+| Evoluciones por amistad y piedra, y duelos individuales o dobles entre jugadores (v0.32) | **Pruebas headless sin fallos; SIN PROBAR en móviles** |
+| Televisión Jubileo, lotería, Equipo Galaxia, Golpe Roca en rocas, Repartir Exp, Más PP y Bloc de notas (v0.31) | **Pruebas headless sin fallos; SIN PROBAR en móviles** |
+| Intercambio entre jugadores, con objeto equipado y evolución por intercambio (v0.30) | **Probado en PC (headless, compañero simulado); SIN PROBAR en móviles** |
 | Mapa de prueba, anfitrión/invitado, movimiento sincronizado, cruceta táctil | **Probado en 2 móviles Android** (por Tailscale) |
 | Combate 2v2 cooperativo (motor en el servidor, interfaz táctil) | **Escrito, sin probar en Godot ni en móvil** (H1) |
 | Mundo en pixel art de 16 bits (aldea, río con puente, personajes de 4 direcciones) | **Escrito, sin probar en Godot ni en móvil.** La vista previa de `tools/preview_map.py` es un espejo en Python, no una captura del juego |

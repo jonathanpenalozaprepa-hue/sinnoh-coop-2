@@ -256,6 +256,8 @@ func _exec(op: Dictionary, cmds: Array) -> void:
 			twins = {"dante": dante, "dalia": dalia}
 		"give":
 			cmds.append({"cmd": "give", "picks": picks.duplicate(), "twins": twins.duplicate()})
+		"gift":
+			cmds.append({"cmd": "gift", "gift": op.duplicate(true)})
 		"battle":
 			_battle_i = _i - 1
 			wait_kind = "battle"

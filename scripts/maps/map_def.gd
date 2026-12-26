@@ -26,7 +26,9 @@ var spawns: Array = []                    # Vector2i por hueco de jugador (0 = a
 ## Zonas de espera de la historia: [{"event": String, "step": int, "tiles": [Vector2i]}]
 var zones: Array = []
 ## Pokemon salvajes de la hierba alta: [{"species": String, "min": int, "max": int, "weight": int}]
-var encounters: Array = []
+var encounters: Array = []                 # manana (y todo el dia si no hay otras)
+var encounters_day: Array = []             # tarde
+var encounters_night: Array = []
 
 var _npc_tiles: Dictionary = {}           # Vector2i -> [indices de NPC en esa casilla]
 
@@ -119,15 +121,26 @@ func spawn_for(slot: int) -> Vector2i:
 
 
 ## Elige un Pokemon salvaje de la tabla del mapa segun los pesos. `roll` en [0, 1). {} si no hay tabla.
-func pick_encounter(roll: float, level_roll: float) -> Dictionary:
+## Donde puede saltar un salvaje: hierba alta, o el suelo de una cueva.
+func wild_tile(cell: Vector2i) -> bool:
+	return tile_at(cell) == ("_" if theme == "cueva" else ",")
+
+
+func encounters_for(stage: int) -> Array:
+	var table: Array = [encounters, encounters_day, encounters_night][clampi(stage, 0, 2)]
+	return encounters if table.is_empty() else table
+
+
+func pick_encounter(roll: float, level_roll: float, stage: int = 0) -> Dictionary:
+	var table := encounters_for(stage)
 	var total := 0
-	for e in encounters:
+	for e in table:
 		total += int((e as Dictionary)["weight"])
 	if total <= 0:
 		return {}
 	var acc := 0.0
 	var target := clampf(roll, 0.0, 0.9999) * float(total)
-	for e in encounters:
+	for e in table:
 		var ed: Dictionary = e
 		acc += float(ed["weight"])
 		if target < acc:

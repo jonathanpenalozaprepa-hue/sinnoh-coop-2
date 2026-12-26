@@ -38,7 +38,7 @@
    "imageheight": 128,
    "tilewidth": 32,
    "tileheight": 32,
-   "tilecount": 28,
+   "tilecount": 29,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -350,6 +350,17 @@
        "value": "Y"
       }
      ]
+    },
+    {
+     "id": 28,
+     "type": "Boca de cueva 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "O"
+      }
+     ]
     }
    ]
   }
@@ -518,7 +529,7 @@
        "value": "Me dijeron que salieron hacia el Lago Veraz.\nTengan mucho cuidado, {jugador}."
       },
       {
-       "name": "texto@5",
+       "name": "texto@6",
        "type": "string",
        "value": "¿Un maletín? ¿Y deben llevarlo hasta Pueblo Arena?\nEs un viaje largo. Abríguense y cuídense mucho los dos."
       }

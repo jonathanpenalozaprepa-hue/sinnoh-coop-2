@@ -16,6 +16,7 @@ extends RefCounted
 ##   battle {kind}                       combate de la historia; espera a que termine y se cierre en ambos
 ##   step   {to}                         avanza el paso de la historia y guarda
 ##   end    {}
+##   gift   {items: {id: n}, balls, money, keys: [..], take: [..]}   entrega a cada jugador y guarda
 ## En los textos: {jugador} {companero} {anfitrion} {invitado} {pick_host} {pick_guest} {twin_dante} {twin_dalia}.
 ##
 ## Coordenadas (casillas): laboratorio (7,9)-(8,9) = frente a la salida; pueblo (28,8)-(29,8) = frente al laboratorio;
@@ -40,11 +41,34 @@ static func scene(name: String) -> Array:
 			return _lago_combate()
 		"lago_fin":
 			return _lago_fin()
+		"gemelos":
+			return _gemelos()
+		"serbal":
+			return _serbal()
+		"casa":
+			return _casa()
+		"captura":
+			return _captura()
+		"paquete":
+			return _paquete()
+		"poketch":
+			return _poketch()
+		"rivales":
+			return _rivales()
+		"golpe_roca":
+			return _golpe_roca()
+		"mina":
+			return _mina()
+		"medalla":
+			return _medalla()
+		"galaxia":
+			return _galaxia()
 	return []
 
 
 static func all_names() -> Array:
-	return ["intro", "lab", "lago", "lago_combate", "lago_fin"]
+	return ["intro", "lab", "lago", "lago_combate", "lago_fin", "gemelos",
+		"serbal", "casa", "captura", "paquete", "poketch", "rivales", "golpe_roca", "mina", "medalla", "galaxia"]
 
 
 static func _say(who: String, text: String) -> Dictionary:
@@ -130,6 +154,27 @@ static func _lago_combate() -> Array:
 	]
 
 
+static func _gemelos() -> Array:
+	return [
+		{"op": "tp", "maps": ["laboratorio", "laboratorio"], "tiles": LAB_ARRIVE, "face": ["arriba", "arriba"], "sec": 0.6},
+		{"op": "cp"},
+		_say("Dante", "Un momento. ¿Creen que van a irse así, sin más?
+El profesor les confió el maletín. Quiero ver si de verdad pueden cuidarlo."),
+		_say("Dalia", "Lo que mi hermano quiere decir es que se muere por combatir.
+¡Y yo también! Dos contra dos, ¿qué les parece?"),
+		_say("Dante", "¡{twin_dante}, adelante!"),
+		_say("Dalia", "¡Vamos, {twin_dalia}!"),
+		{"op": "battle", "kind": "gemelos"},
+		{"op": "cp"},
+		_say("Dante", "Hmpf... No estuvo mal. La próxima vez no tendré piedad."),
+		_say("Dalia", "¡Fue divertidísimo! Se cubren muy bien entre ustedes.
+Nos veremos en el camino. ¡Cuídense!"),
+		_say(PROF, "Buen combate, los cuatro. Ahora sí: el maletín los espera en Pueblo Arena."),
+		{"op": "step", "to": 6},
+		{"op": "end"},
+	]
+
+
 static func _lago_fin() -> Array:
 	return [
 		{"op": "flags", "clear": true},
@@ -141,5 +186,131 @@ static func _lago_fin() -> Array:
 		_say("Dante", "No se atrasen otra vez. ¿Entendido?"),
 		{"op": "fx", "name": "banner", "text": "Objetivo\nLlevar el maletín a Pueblo Arena", "sec": 2.4},
 		{"op": "step", "to": 5},
+		{"op": "end"},
+	]
+
+
+static func _gift(items: Dictionary = {}, keys: Array = [], balls: int = 0, money: int = 0, take: Array = []) -> Dictionary:
+	return {"op": "gift", "items": items, "keys": keys, "balls": balls, "money": money, "take": take}
+
+
+static func _serbal() -> Array:
+	return [
+		_say("Prof. Serbal", "¿Ese maletín...? ¡Llevo dos días buscándolo!\nLo dejé junto al lago cuando vi la luz y salí corriendo a tomar notas."),
+		_say("Prof. Serbal", "Y veo que los Pokémon ya eligieron compañía.\nNo voy a separarlos: se quedan con ustedes."),
+		{"op": "cp"},
+		_say("Prof. Serbal", "A cambio les pido ayuda. Quiero un registro de cada especie de la región.\nEsta Pokédex anota lo que ven y lo que atrapan. Una para cada uno."),
+		_gift({"potion": 3}, ["pokedex"], 10, 0, ["maletin"]),
+		_say("", "Cada uno recibió una Pokédex, 10 Poké Balls y 3 Pociones."),
+		_say("Prof. Serbal", "El Centro Pokémon cura gratis y la tienda vende provisiones.\nAntes de seguir, avisen en casa. Se van a preocupar."),
+		{"op": "step", "to": 7},
+		{"op": "end"},
+	]
+
+
+static func _casa() -> Array:
+	return [
+		_say("Mamá", "¿Una Pokédex? ¿Un viaje? Respiren y cuéntenmelo despacio.\n...Está bien. Si van los dos juntos, me quedo tranquila."),
+		_say("Mamá", "Tomen este diario para anotar el camino.\nY un favor: Dante y Dalia olvidaron este paquete. Iban a la escuela de Ciudad Jubileo."),
+		_gift({"potion": 2, "antidote": 2}, ["diario", "paquete"], 0, 1000),
+		_say("", "Recibieron el Diario, el paquete, 2 Pociones, 2 Antídotos y 1000 de dinero."),
+		{"op": "step", "to": 8},
+		{"op": "end"},
+	]
+
+
+static func _captura() -> Array:
+	return [
+		_say("Ayudante Vera", "¡Esperen! El profesor me pidió revisar que sepan atrapar.\nPrimero debiliten un poco al Pokémon, sin vencerlo."),
+		_say("Ayudante Vera", "Dormido o paralizado es todavía más fácil.\nDespués elijan Poké Ball. Con seis en el equipo, los nuevos van al PC."),
+		_gift({"paralyze_heal": 2}, [], 5),
+		_say("", "Cada uno recibió 5 Poké Balls y 2 Antiparalizadores."),
+		_say("Ayudante Vera", "Ciudad Jubileo queda al norte. ¡Buen viaje!"),
+		{"op": "step", "to": 9},
+		{"op": "end"},
+	]
+
+
+static func _paquete() -> Array:
+	return [
+		_say("Dalia", "¡Nuestro paquete! Sabía que alguien lo traería."),
+		_say("Dante", "Hmpf. Gracias. Adentro hay dos mapas; uno sobra, así que quédenselo."),
+		_gift({"potion": 2}, ["mapa"], 0, 0, ["paquete"]),
+		_say("Dalia", "En la Compañía Pokétch regalan relojes especiales.\nPiden tres cupones: los tienen un payaso, una jardinera y un guardia de la ciudad."),
+		{"op": "step", "to": 10},
+		{"op": "end"},
+	]
+
+
+static func _poketch() -> Array:
+	return [
+		_say("Presidente Pokétch", "Tres cupones cada uno, justo lo que pedimos.\nAquí tienen su Pokétch: reloj y compañero de viaje."),
+		_gift({"super_potion": 2}, ["poketch"], 0, 500),
+		_say("", "Recibieron el Pokétch, 2 Superpociones y 500 de dinero."),
+		{"op": "step", "to": 11},
+		{"op": "end"},
+	]
+
+
+static func _rivales() -> Array:
+	return [
+		_say("Dante", "Con que ya tienen reloj. Veamos si también aprendieron algo."),
+		_say("Dalia", "Ahora traemos más compañeros. ¡En serio esta vez!"),
+		{"op": "battle", "kind": "rivales"},
+		{"op": "cp"},
+		_say("Dante", "Otra vez... Entrenaré en serio. No se relajen."),
+		_say("Dalia", "El gimnasio de Pirita usa tipo Roca. Agua, Planta y Lucha les irán bien.\nTomen, por si acaso."),
+		_gift({"revive": 1}),
+		{"op": "step", "to": 12},
+		{"op": "end"},
+	]
+
+
+static func _golpe_roca() -> Array:
+	return [
+		_say("Montañero Blas", "¿Van a Pirita? Allá todos saben romper piedras.\nTomen esta MO. Con la medalla de la ciudad podrán usarla fuera de combate."),
+		_gift({}, ["golpe_roca"]),
+		_say("", "Recibieron la MO Golpe Roca."),
+		{"op": "step", "to": 13},
+		{"op": "end"},
+	]
+
+
+static func _mina() -> Array:
+	return [
+		_say("Líder Roco", "¿Me buscaban hasta aquí abajo? Eso ya me gusta."),
+		_say("Líder Roco", "Termino con esta veta y subo al gimnasio. Brenda me ayudará, porque ustedes vienen en pareja.\nLleguen bien preparados."),
+		{"op": "step", "to": 14},
+		{"op": "end"},
+	]
+
+
+static func _medalla() -> Array:
+	return [
+		_say("Líder Roco", "Se cubrieron el uno al otro sin dudar. Esa es la verdadera dureza.\nLa Medalla Lignito es de los dos."),
+		_say("Líder Roco", "Llévense también la MT76, Trampa Rocas. Úsenla desde la Mochila."),
+		_gift({"super_potion": 3}, [], 0, 2000),
+		_say("Ayudante Brenda", "Y esto para el camino. La siguiente medalla les espera más al norte."),
+		_say("Dante", "¿Ya la tienen? Hmpf. Nosotros iremos por la nuestra mañana."),
+		_say("Dalia", "¡Felicidades! Nos vemos en la siguiente ciudad."),
+		{"op": "fx", "name": "banner", "text": "Fin del capítulo 1\nMedalla Lignito", "sec": 3.0},
+		{"op": "step", "to": 16},
+		{"op": "end"},
+	]
+
+
+static func _galaxia() -> Array:
+	return [
+		_say("Recluta Galaxia", "¡Basta de rodeos, profesor! Entréguenos sus datos sobre la evolución de los Pokémon."),
+		_say("Prof. Serbal", "Ya les dije que no. La investigación no es para quien la quiere usar por la fuerza."),
+		_say("Dalia", "¡{jugador}! ¡{companero}! Estos del Equipo Galaxia no dejan en paz al profesor."),
+		_say("Recluta Galaxia", "¿Más niños? ¡Les enseñaremos a no meterse con el Equipo Galaxia!"),
+		{"op": "battle", "kind": "galaxia"},
+		{"op": "cp"},
+		_say("Recluta Galaxia", "¿Perdimos contra unos niños...? ¡Esto no se queda así! ¡Retirada!"),
+		_say("Prof. Serbal", "Gracias a los dos. Forman un gran equipo.\nEse Equipo Galaxia trama algo. Tengan cuidado en el camino."),
+		_gift({}, [], 0, 880),
+		_say("", "Cada uno recibió 880 de dinero."),
+		{"op": "step", "to": 17},
 		{"op": "end"},
 	]

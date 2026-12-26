@@ -84,6 +84,7 @@ func open(speaker: String, text: String) -> void:
 	_show_page()
 	_opened_ms = Time.get_ticks_msec()
 	visible = true
+	Sfx.dialog_opened(speaker, text)
 
 
 func close() -> void:
@@ -113,8 +114,10 @@ func advance() -> void:
 		return
 	if _page + 1 < _pages.size():
 		_page += 1
+		Sfx.play("page")
 		_show_page()
 	else:
+		Sfx.play("close", 1.2, -8.0)
 		close()
 
 
@@ -124,7 +127,10 @@ func _process(delta: float) -> void:
 	var total := _text_label.text.length()
 	if _text_label.visible_characters < total:
 		_shown += delta * CHARS_PER_SEC
+		var before := _text_label.visible_characters
 		_text_label.visible_characters = mini(int(_shown), total)
+		if _text_label.visible_characters / 3 != before / 3:
+			Sfx.blip(_speaker_label.text)
 	_arrow.modulate.a = 1.0 if _text_label.visible_characters >= total and int(Time.get_ticks_msec() / 350) % 2 == 0 else 0.0
 
 

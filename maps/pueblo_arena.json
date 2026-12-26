@@ -1,0 +1,2400 @@
+{
+ "compressionlevel": -1,
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 40,
+ "height": 30,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "nextlayerid": 3,
+ "nextobjectid": 31,
+ "properties": [
+  {
+   "name": "nombre",
+   "type": "string",
+   "value": "Pueblo Arena"
+  },
+  {
+   "name": "tipo",
+   "type": "string",
+   "value": "exterior"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "leyenda",
+   "image": "leyenda.png",
+   "imagewidth": 256,
+   "imageheight": 128,
+   "tilewidth": 32,
+   "tileheight": 32,
+   "tilecount": 29,
+   "columns": 8,
+   "margin": 0,
+   "spacing": 0,
+   "tiles": [
+    {
+     "id": 0,
+     "type": "Bosque (no transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "#"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "type": "Agua (no transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "~"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "type": "Hierba",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "."
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "type": "Hierba alta (encuentros)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": ","
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "type": "Camino",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "="
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "type": "Puente",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "B"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "type": "Flores",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "f"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "type": "Arbusto (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "b"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "type": "Arbol 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "T"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "type": "Valla (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "F"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "type": "Cartel (bloquea, se lee)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "S"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "type": "Casa roja 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "H"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "type": "Casa azul 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "I"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "type": "Laboratorio de piedra 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Z"
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "type": "Casa ocre 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "L"
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "type": "Puerta de casa (parte de la casa, transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "D"
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "type": "Pared interior (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "W"
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "type": "Suelo de madera",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "_"
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "type": "Alfombra",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "r"
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "type": "Salida interior (transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "X"
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "type": "Cama doble 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "E"
+      }
+     ]
+    },
+    {
+     "id": 21,
+     "type": "Mesa (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Q"
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "type": "Librero (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "K"
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "type": "Planta (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "P"
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "type": "Mostrador (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "C"
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "type": "Maquina (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "M"
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "type": "Tubo de cultivo del laboratorio (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "G"
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "type": "Pizarra en la pared (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Y"
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "type": "Boca de cueva 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "O"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "terreno",
+   "type": "tilelayer",
+   "width": 40,
+   "height": 30,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    5,
+    5,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    5,
+    5,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    9,
+    9,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    9,
+    9,
+    3,
+    3,
+    3,
+    8,
+    3,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    9,
+    9,
+    7,
+    11,
+    5,
+    5,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    7,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    8,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    7,
+    3,
+    7,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    7,
+    8,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    7,
+    3,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    8,
+    3,
+    3,
+    3,
+    3,
+    3,
+    11,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    9,
+    9,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    14,
+    14,
+    14,
+    14,
+    14,
+    14,
+    7,
+    3,
+    12,
+    12,
+    12,
+    12,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    13,
+    13,
+    13,
+    13,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    9,
+    9,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    14,
+    14,
+    16,
+    16,
+    14,
+    14,
+    3,
+    3,
+    12,
+    12,
+    12,
+    12,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    13,
+    13,
+    13,
+    13,
+    7,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    4,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    9,
+    9,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    7,
+    11,
+    3,
+    12,
+    16,
+    16,
+    12,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    13,
+    16,
+    16,
+    13,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    9,
+    9,
+    7,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    11,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    7,
+    5,
+    5,
+    3,
+    11,
+    3,
+    3,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    7,
+    11,
+    3,
+    7,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    5,
+    5,
+    7,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    9,
+    9,
+    3,
+    8,
+    3,
+    1,
+    1,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    3,
+    8,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    7,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    1,
+    1,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    9,
+    9,
+    7,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    9,
+    9,
+    3,
+    15,
+    15,
+    15,
+    15,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    15,
+    15,
+    15,
+    15,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    9,
+    9,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    9,
+    9,
+    3,
+    15,
+    15,
+    15,
+    15,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    15,
+    15,
+    15,
+    15,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    3,
+    3,
+    15,
+    16,
+    16,
+    15,
+    3,
+    5,
+    5,
+    7,
+    3,
+    7,
+    15,
+    16,
+    16,
+    15,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    3,
+    3,
+    5,
+    5,
+    3,
+    7,
+    7,
+    3,
+    5,
+    5,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    11,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    11,
+    5,
+    5,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    9,
+    9,
+    3,
+    3,
+    7,
+    3,
+    7,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    8,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    9,
+    9,
+    3,
+    9,
+    9,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    8,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    7,
+    7,
+    9,
+    9,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    8,
+    7,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    3,
+    3,
+    3,
+    3,
+    3,
+    7,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    3,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ]
+  },
+  {
+   "id": 2,
+   "name": "objetos",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "door",
+     "x": 224,
+     "y": 320,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "lab_serbal"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 7
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 9
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "door",
+     "x": 256,
+     "y": 320,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "lab_serbal"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 9
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "door",
+     "x": 448,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "centro_arena"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "door",
+     "x": 480,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "centro_arena"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 7
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "door",
+     "x": 800,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "tienda_arena"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 5
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "door",
+     "x": 832,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "tienda_arena"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "",
+     "type": "door",
+     "x": 192,
+     "y": 640,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "casa_arena_1"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 4
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "",
+     "type": "door",
+     "x": 224,
+     "y": 640,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "casa_arena_1"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 5
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "",
+     "type": "door",
+     "x": 512,
+     "y": 640,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "casa_arena_2"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 4
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "",
+     "type": "door",
+     "x": 544,
+     "y": 640,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "casa_arena_2"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 5
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 6
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "name": "",
+     "type": "sign",
+     "x": 96,
+     "y": 416,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "PUEBLO ARENA\n«Donde la arena saluda al mar.»\n← Ruta 201"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "",
+     "type": "sign",
+     "x": 352,
+     "y": 352,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "LABORATORIO DEL PROF. SERBAL"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "",
+     "type": "sign",
+     "x": 544,
+     "y": 384,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "CENTRO POKÉMON"
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "name": "",
+     "type": "sign",
+     "x": 896,
+     "y": 384,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "TIENDA POKÉMON"
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "name": "",
+     "type": "sign",
+     "x": 576,
+     "y": 96,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "RUTA 202  ↑\nAl norte: Ciudad Jubileo."
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "name": "",
+     "type": "sign",
+     "x": 896,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "¡Cuidado! Hierba alta."
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "name": "Paula",
+     "type": "npc",
+     "x": 512,
+     "y": 512,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "woman"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "¡Bienvenidos a Pueblo Arena!\nPor aquí siempre huele a mar."
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "name": "Don Ramiro",
+     "type": "npc",
+     "x": 736,
+     "y": 608,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "old_m"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "derecha"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Antes venía a pescar cada mañana.\nAhora solo vengo a ver las olas."
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "name": "Nando",
+     "type": "npc",
+     "x": 960,
+     "y": 416,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "kid_m"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "El Profesor Serbal lleva días buscando algo.\nSe le veía muy preocupado."
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "name": "",
+     "type": "spawn",
+     "x": 64,
+     "y": 448,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "jugador",
+       "type": "int",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "id": 21,
+     "name": "",
+     "type": "spawn",
+     "x": 64,
+     "y": 480,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "jugador",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "name": "",
+     "type": "door",
+     "x": 0,
+     "y": 448,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_201"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 28
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 7
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "izquierda"
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "name": "",
+     "type": "door",
+     "x": 0,
+     "y": 480,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_201"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 28
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 8
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "izquierda"
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "name": "",
+     "type": "door",
+     "x": 608,
+     "y": 0,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_202"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 14
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 38
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "name": "",
+     "type": "door",
+     "x": 640,
+     "y": 0,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ruta_202"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 15
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 38
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "arriba"
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "name": "Pintora Sol",
+     "type": "npc",
+     "x": 256,
+     "y": 544,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "woman"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "derecha"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Quiero pintar el mar, pero no se queda quieto."
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "name": "Cartero Lalo",
+     "type": "npc",
+     "x": 608,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "worker"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Jubileo queda al norte, por la Ruta 202."
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "name": "Niña Coral",
+     "type": "npc",
+     "x": 864,
+     "y": 608,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "kid_f"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "¡Juraría que vi algo saltar en el agua!"
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "name": "",
+     "type": "sign",
+     "x": 256,
+     "y": 704,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Casa del Marinero."
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "name": "",
+     "type": "sign",
+     "x": 576,
+     "y": 704,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Familia Robles."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

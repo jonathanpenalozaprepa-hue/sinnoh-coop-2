@@ -181,6 +181,7 @@ func _card(id: String) -> Button:
 	PixelUi.style_button(btn, 20)
 	btn.add_theme_color_override("font_disabled_color", CREAM)
 	btn.pressed.connect(_select.bind(id))
+	btn.pressed.connect(Sfx.cry.bind(id))
 	_cards[id] = btn
 
 	var v := VBoxContainer.new()

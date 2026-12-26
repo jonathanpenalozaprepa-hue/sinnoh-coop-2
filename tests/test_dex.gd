@@ -43,8 +43,14 @@ func _test_types() -> void:
 
 
 func _test_species() -> void:
-	var expect := STARTERS + ["starly", "bidoof"]
-	_check(Dex.SPECIES.size() == expect.size(), "hay %d especies (hay %d)" % [expect.size(), Dex.SPECIES.size()])
+	var expect := STARTERS + ["starly", "bidoof", "ivysaur", "infernape", "staraptor", "kricketune", "pidgeot",
+		"noctowl", "furret", "luxray", "linoone", "mightyena", "ledian", "alakazam", "crobat", "nidoqueen", "nidoking",
+		"primeape", "fearow", "golem", "sandslash", "aggron", "hariyama", "steelix", "machamp", "rampardos"]
+	for sid in Dex.SPECIES:
+		for e in Dex.SPECIES[sid]["evolves"]:
+			_check(Dex.SPECIES.has(str(e["to"])), "%s evoluciona a una especie que existe" % sid)
+	_check(Data.level_evolution("turtwig", 17) == "" and Data.level_evolution("turtwig", 18) == "grotle", "Turtwig evoluciona al 18")
+	_check(Data.level_evolution("kadabra", 100) == "", "Kadabra no evoluciona solo por nivel")
 	for sid in expect:
 		_check(Dex.SPECIES.has(sid), "existe %s" % sid)
 		if not Dex.SPECIES.has(sid):
@@ -103,10 +109,7 @@ func _test_moves() -> void:
 		_check(["physical", "special", "status"].has(str(m["category"])), "%s: categoria valida" % mid)
 		if str(m["category"]) == "status":
 			_check(int(m["power"]) == 0, "%s: un ataque de estado no tiene potencia" % mid)
-			if bool(m["implemented"]):
-				_check(not (m["stat"] as Array).is_empty(), "%s: el ataque de estado soportado cambia estadisticas" % mid)
-		elif bool(m["implemented"]):
-			_check(int(m["power"]) > 0, "%s: un ataque de dano soportado tiene potencia" % mid)
+		_check(bool(m["implemented"]), "%s: el motor lo resuelve" % mid)
 	var t: Dictionary = Dex.MOVES["tackle"]
 	_check(str(t["name"]) == "Placaje" and int(t["power"]) == 40 and str(t["category"]) == "physical", "Placaje: nombre, potencia, categoria")
 	var g: Dictionary = Dex.MOVES["growl"]

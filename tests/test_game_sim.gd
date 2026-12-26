@@ -468,14 +468,37 @@ func _chapter(wid: String) -> void:
 	_check(fin, "empieza sola la escena del regreso")
 	running = await _pump_scene("lago_fin")
 	await _frames(2)
-	_check(not running and Game.story_step == 5 and not Game.scene_active, "el capitulo termina en el paso 5")
+	_check(Game.story_step == 5, "tras el encargo toca el combate con los gemelos")
+	var rivals: bool = await _wait_until(func(): return _scene_is("gemelos"), 150)
+	_check(rivals, "empieza sola la escena de los gemelos")
+	running = await _pump_scene("gemelos")
+	for intento in 3:
+		var began: bool = await _wait_until(func(): return Game._battle != null, 200)
+		if not began:
+			break
+		var t := 0
+		while Game._battle != null and t < 80:
+			t += 1
+			for idx in [0, 1]:
+				if Game._battle != null and Game._battle.hp_of(idx) > 0 and not Game._choices.has(idx):
+					var act: Dictionary = Game._battle.ai_action(idx)
+					Game._server_receive_choice(int(Game._battle_peers[idx]), int(act["slot"]), int(act["target"]))
+			await _frames(1)
+		Game.notify_battle_closed()
+		Game._server_battle_closed(2)
+		await _frames(2)
+		if Game._director.wait_kind == "ack":
+			break
+	running = await _pump_scene("gemelos")
+	await _frames(2)
+	_check(not running and Game.story_step == 6 and not Game.scene_active, "el capitulo termina en el paso 6")
 	p = Game._players[1]
 	q = Game._players[2]
 	_check(str(p["map"]) == "laboratorio" and str(q["map"]) == "laboratorio", "los dos estan en el laboratorio al terminar")
 	_check(_says_text().contains("Pueblo Arena"), "el profesor pide llevar el maletin a Pueblo Arena")
 	_check(StoryData.objective_for(Game.story_step).contains("Pueblo Arena"), "el objetivo en pantalla habla de Pueblo Arena")
 	disk = SaveStore.load_world(wid)
-	_check(bool(disk["ok"]) and WorldSave.story_step(disk["world"]) == 5, "el paso 5 esta en el disco")
+	_check(bool(disk["ok"]) and WorldSave.story_step(disk["world"]) == 6, "el paso 6 esta en el disco")
 	if bool(disk["ok"]):
 		var dw: Dictionary = disk["world"]
 		_check(str(WorldSave.lead_spec(dw, 0).get("species", "")) == "turtwig" and str(WorldSave.lead_spec(dw, 1).get("species", "")) == "chimchar", "y los iniciales tambien")
@@ -503,7 +526,7 @@ func _chapter(wid: String) -> void:
 		Game._abort_battle("prueba")
 	_check(levels_ok and species_seen.size() >= 1, "los salvajes de la Ruta 201 son nivel 2 a 4 (%s)" % str(species_seen.keys()))
 	for sp in species_seen:
-		_check(["starly", "bidoof"].has(str(sp)), "solo salen Pokemon de la tabla (%s)" % str(sp))
+		_check(["starly", "bidoof", "pidgey", "sentret", "rattata", "zigzagoon", "spearow", "hoothoot", "poochyena", "taillow"].has(str(sp)), "solo salen Pokemon de la tabla (%s)" % str(sp))
 	var slot0: Dictionary = (Game._world["slots"] as Array)[0]
 	var team0: Array = slot0["team"]
 	slot0["team"] = []
@@ -522,7 +545,126 @@ func _chapter(wid: String) -> void:
 			break
 	_check(Game._battle != null, "con Pokemon, pisar hierba alta acaba provocando un combate")
 	Game._abort_battle("prueba")
-	_check(not MapData.get_map("pueblo").encounters.is_empty(), "el pueblo tambien tiene tabla de encuentros")
+	_check(MapData.get_map("pueblo").encounters.is_empty(), "el pueblo no tiene encuentros salvajes")
+	await _follow_tests()
+
+
+func _follow_tests() -> void:
+	_place(1, "ruta_201", Vector2i(14, 43), Vector2i.UP)
+	_place(2, "ruta_201", Vector2i(15, 43), Vector2i.UP)
+	Game._start_battle("ruta_201", 1)
+	_check(Game._battle != null and Game._battle_peers.values() == [1] and Game._battle.is_absent(1), "encuentro individual solo para quien lo pisa")
+	Game._start_battle("ruta_201", 2)
+	_check(Game._sessions.size() == 2, "cada jugador puede tener su propio combate a la vez")
+	while not Game._sessions.is_empty():
+		Game._abort_battle("prueba")
+	_place(1, "ruta_201", Vector2i(14, 43), Vector2i.RIGHT)
+	Game._server_follow(1, true)
+	_check(Game.follower == 1, "se puede seguir al companero de al lado")
+	var leader: Dictionary = Game._players[2]
+	var dir := Vector2i.ZERO
+	for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT]:
+		var t: Vector2i = (leader["tile"] as Vector2i) + d
+		if MapData.get_map("ruta_201").is_walkable(t, Game._ctx()) and t != Game._players[1]["tile"]:
+			dir = d
+			break
+	var old: Vector2i = leader["tile"]
+	Game._grace_steps = 99
+	Game._apply_input(2, dir)
+	await _frames(4)
+	Game._apply_input(2, Vector2i.ZERO)
+	await _frames(20)
+	var mine: Vector2i = Game._players[1]["tile"]
+	var diff: Vector2i = (leader["tile"] as Vector2i) - mine
+	_check(leader["tile"] != old and absi(diff.x) + absi(diff.y) == 1, "el seguidor va detras (%s %s)" % [mine, leader["tile"]])
+	Game._start_battle("ruta_201", 2)
+	_check(Game._battle != null and Game._battle_peers.size() == 2, "siguiendose, el combate es doble")
+	Game._abort_battle("prueba")
+	Game._server_follow(1, false)
+	_check(Game.follower == 0, "se puede dejar de seguir")
+	_place(1, "ruta_202", Vector2i(14, 8), Vector2i.UP)
+	_place(2, "ruta_202", Vector2i(14, 30), Vector2i.UP)
+	_check(Game._check_trainers(1) and Game._battle != null and Game._battle_peers.values() == [1], "el entrenador reta al verte")
+	Game._abort_battle("prueba")
+	_check(not Game._check_trainers(1), "no vuelve a retar sin salir de su vista")
+	WorldSave.set_beaten(Game._world, 0, "r202_nico")
+	Game._ignored.clear()
+	_check(not Game._check_trainers(1), "un entrenador vencido no reta")
+	_place(1, "gimnasio_pirita", Vector2i(7, 9), Vector2i.UP)
+	_place(2, "ruta_202", Vector2i(14, 30), Vector2i.UP)
+	_check(not Game._check_trainers(1) and Game._battle == null, "el gimnasio exige a los dos")
+	_place(2, "gimnasio_pirita", Vector2i(8, 12), Vector2i.UP)
+	Game._ignored.clear()
+	_check(Game._check_trainers(1) and Game._battle_peers.size() == 2, "en el gimnasio el combate es doble")
+	Game._abort_battle("prueba")
+	_check(not Game._start_trainer_battle(1, "gym_roco"), "el lider espera a que venzan a los tres")
+	for gid in ["gym_1", "gym_2", "gym_3"]:
+		WorldSave.set_beaten(Game._world, 0, gid)
+		WorldSave.set_beaten(Game._world, 1, gid)
+	Game._director.step = StoryData.GYM
+	_check(Game._start_trainer_battle(1, "gym_roco") and Game._battle.mons[3]["species"] == "sandshrew", "lider y ayudante contra los dos")
+	Game._abort_battle("prueba")
+	await _chapter_tests()
+
+
+## Juega las escenas 6 a 16, la tienda, el Centro Pokemon y la derrota.
+func _chapter_tests() -> void:
+	Game._director.step = 6
+	WorldSave.set_story_step(Game._world, 6)
+	for step in [6, 7, 8, 9, 10, 11, 12, 13]:
+		var z: Array = StoryData.ZONES[step]
+		if step == 10:
+			for slot in 2:
+				for who in StoryData.COUPON_NPCS:
+					WorldSave.add_to_list(Game._world, slot, "coupons", who)
+		_place(1, str(z[0]), Vector2i(int(z[2]), int(z[3])), Vector2i.UP)
+		_place(2, str(z[0]), Vector2i(int(z[2]) + 1, int(z[3])), Vector2i.UP)
+		var began: bool = await _wait_until(func(): return Game._director.running, 100)
+		_check(began, "paso %d: empieza la escena" % step)
+		await _pump_scene()
+		var guard := 0
+		while Game._director.running and guard < 200:
+			guard += 1
+			if Game._battle != null:
+				for idx in [0, 1]:
+					if Game._battle != null and Game._battle.needs_choice(idx) and not Game._choices.has(idx):
+						var a: Dictionary = Game._battle.ai_action(idx)
+						Game._server_receive_choice(int(Game._battle_peers[idx]), int(a["slot"]), int(a["target"]))
+			elif Game._director.wait_kind == "closed":
+				Game._server_battle_closed(1)
+				Game._server_battle_closed(2)
+			await _pump_scene()
+		_check(Game.story_step == step + 1, "paso %d: termina (esta en %d)" % [step, Game.story_step])
+	_check(WorldSave.item_count(Game._world, 0, "potion") > 0 and (WorldSave.slot_data(Game._world, 1).get("keys", []) as Array).has("pokedex"), "se entregan objetos a los dos")
+	_place(1, "tienda_arena", Vector2i(3, 6), Vector2i.UP)
+	var before := WorldSave.money(Game._world, 0)
+	var had := WorldSave.item_count(Game._world, 0, "potion")
+	Game.request_buy("potion")
+	_check(WorldSave.money(Game._world, 0) == before - 300 and WorldSave.item_count(Game._world, 0, "potion") == had + 1, "se puede comprar")
+	var mon: Dictionary = WorldSave.slot_data(Game._world, 0)["team"][0]
+	mon["hp"] = 1
+	Game.request_use_item("potion", 0)
+	_check(int(mon.get("hp", 99)) > 1, "la pocion cura fuera de combate")
+	mon["hp"] = 1
+	_place(1, "centro_arena", Vector2i(6, 4), Vector2i.UP)
+	Game.request_interact()
+	_check(not mon.has("hp"), "el Centro Pokemon cura")
+	_place(1, "ruta_201", Vector2i(14, 43), Vector2i.UP)
+	for m in WorldSave.slot_data(Game._world, 0)["team"]:
+		m["hp"] = 1
+	Game._director.step = 16
+	Game._start_battle("ruta_201", 1)
+	var turns := 0
+	while Game._battle != null and turns < 60:
+		turns += 1
+		Game._battle.mons[2]["level"] = 90
+		Game._battle.mons[2]["atk"] = 900
+		Game._battle.mons[2]["spa"] = 900
+		Game._battle.mons[2]["spe"] = 900
+		Game._battle.mons[2]["hp"] = 9999
+		Game._server_receive_choice(1, 0, 2)
+		await _frames(1)
+	_check(str(Game._players[1]["map"]) == "centro_arena" and not WorldSave.team_down(Game._world, 0), "al perder vuelve curado al Centro Pokemon")
 
 
 func _all_text(m: MapDef) -> String:

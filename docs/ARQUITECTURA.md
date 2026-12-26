@@ -230,3 +230,14 @@ Red: `Net._relax_timeout` amplía los tiempos de espera de ENet (32 / 15 s / 60 
 - Pruebas: `test_dex` (912), `test_story` (819; incluye recorrer los mapas paso a paso), `test_battle` (283), `test_save` (83), `test_world_art` (734), `test_game_sim` (129; servidor real con un compañero simulado por `Game._net_sink`; la red real no queda cubierta) y `test_battle_view` (11; ahora es una escena porque la vista usa `Game`). El flujo de CI las ejecuta.
 - Estado: verificado con Godot 4.3 headless y capturas de render real (xvfb); **sin probar en móviles**.
 - Nota de diseño: una primera versión de las formas provisionales tenía rasgos por tipo (hojas, llama, aleta) que recordaban a los diseños oficiales; se sustituyó por una sola forma genérica para que el juego no dependa de ningún diseño ajeno mientras el usuario no ponga sus propios PNG.
+
+### v0.30: intercambio entre jugadores
+- El servidor dirige la pantalla (`Game._trade`, RPC `_s_trade` / `_c_trade`); `WorldSave.swap_mons` cambia y evoluciona. Con ella abierta no se puede mover ni tocar el equipo; se cierra si alguien se desconecta o arranca un combate o escena.
+- Probado en headless (`tests/test_trade.tscn`); sin probar en móviles.
+
+### v0.31: unión con la rama de televisión
+- Mapa `tv_jubileo` y lotería, paso GALAXY (16; DONE pasa a 17), rocas con Golpe Roca, Repartir Exp, Más PP, `memo_pad.gd`.
+
+### v0.32: amistad, piedras y duelos
+- `BattleEngine.setup_pvp`: el equipo 1 lo controla el invitado; el servidor invierte los puestos (0<->2, 1<->3) para que cada cliente se vea como bando 0.
+- `Game`: reto (`_duel`), elecciones por combatiente y `_resolve_duel_turn`; no escribe nada en el mundo.

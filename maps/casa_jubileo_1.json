@@ -1,0 +1,605 @@
+{
+ "compressionlevel": -1,
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 10,
+ "height": 8,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "nextlayerid": 3,
+ "nextobjectid": 6,
+ "properties": [
+  {
+   "name": "nombre",
+   "type": "string",
+   "value": "Apartamento 1"
+  },
+  {
+   "name": "tipo",
+   "type": "string",
+   "value": "interior"
+  },
+  {
+   "name": "tema",
+   "type": "string",
+   "value": "casa"
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "leyenda",
+   "image": "leyenda.png",
+   "imagewidth": 256,
+   "imageheight": 128,
+   "tilewidth": 32,
+   "tileheight": 32,
+   "tilecount": 29,
+   "columns": 8,
+   "margin": 0,
+   "spacing": 0,
+   "tiles": [
+    {
+     "id": 0,
+     "type": "Bosque (no transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "#"
+      }
+     ]
+    },
+    {
+     "id": 1,
+     "type": "Agua (no transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "~"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "type": "Hierba",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "."
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "type": "Hierba alta (encuentros)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": ","
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "type": "Camino",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "="
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "type": "Puente",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "B"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "type": "Flores",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "f"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "type": "Arbusto (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "b"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "type": "Arbol 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "T"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "type": "Valla (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "F"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "type": "Cartel (bloquea, se lee)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "S"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "type": "Casa roja 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "H"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "type": "Casa azul 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "I"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "type": "Laboratorio de piedra 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Z"
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "type": "Casa ocre 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "L"
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "type": "Puerta de casa (parte de la casa, transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "D"
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "type": "Pared interior (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "W"
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "type": "Suelo de madera",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "_"
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "type": "Alfombra",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "r"
+      }
+     ]
+    },
+    {
+     "id": 19,
+     "type": "Salida interior (transitable)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "X"
+      }
+     ]
+    },
+    {
+     "id": 20,
+     "type": "Cama doble 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "E"
+      }
+     ]
+    },
+    {
+     "id": 21,
+     "type": "Mesa (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Q"
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "type": "Librero (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "K"
+      }
+     ]
+    },
+    {
+     "id": 23,
+     "type": "Planta (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "P"
+      }
+     ]
+    },
+    {
+     "id": 24,
+     "type": "Mostrador (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "C"
+      }
+     ]
+    },
+    {
+     "id": 25,
+     "type": "Maquina (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "M"
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "type": "Tubo de cultivo del laboratorio (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "G"
+      }
+     ]
+    },
+    {
+     "id": 27,
+     "type": "Pizarra en la pared (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "Y"
+      }
+     ]
+    },
+    {
+     "id": 28,
+     "type": "Boca de cueva 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "O"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "terreno",
+   "type": "tilelayer",
+   "width": 10,
+   "height": 8,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    17,
+    21,
+    21,
+    18,
+    23,
+    18,
+    18,
+    18,
+    24,
+    17,
+    17,
+    21,
+    21,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    17,
+    17,
+    18,
+    18,
+    19,
+    19,
+    18,
+    18,
+    22,
+    18,
+    17,
+    17,
+    18,
+    18,
+    19,
+    19,
+    18,
+    18,
+    18,
+    18,
+    17,
+    17,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    18,
+    17,
+    17,
+    17,
+    17,
+    17,
+    20,
+    20,
+    17,
+    17,
+    17,
+    17
+   ]
+  },
+  {
+   "id": 2,
+   "name": "objetos",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 1,
+     "name": "Reportera Inés",
+     "type": "npc",
+     "x": 192,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "sprite",
+       "type": "string",
+       "value": "woman"
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "izquierda"
+      },
+      {
+       "name": "texto",
+       "type": "string",
+       "value": "Trabajo en la televisión.\n¿Dos entrenadores que viajan juntos? ¡Eso es noticia!"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "door",
+     "x": 128,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ciudad_jubileo"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 10
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 30
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "spawn",
+     "x": 128,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "jugador",
+       "type": "int",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "door",
+     "x": 160,
+     "y": 224,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "destino",
+       "type": "string",
+       "value": "ciudad_jubileo"
+      },
+      {
+       "name": "destino_x",
+       "type": "int",
+       "value": 11
+      },
+      {
+       "name": "destino_y",
+       "type": "int",
+       "value": 30
+      },
+      {
+       "name": "mira",
+       "type": "string",
+       "value": "abajo"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "spawn",
+     "x": 160,
+     "y": 192,
+     "width": 32,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "jugador",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

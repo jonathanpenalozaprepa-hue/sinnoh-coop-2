@@ -22,7 +22,7 @@ const SE := 32
 const SW := 64
 const NW := 128
 
-const HOUSE_STYLES := {"H": "red", "I": "blue", "L": "ochre"}
+const HOUSE_STYLES := {"H": "red", "I": "blue", "L": "ochre", "O": "cave"}
 
 const KIND_WATER := 0
 const KIND_PATH := 1
@@ -238,7 +238,35 @@ func _mask(kind: int, x: int, y: int) -> int:
 
 
 # ---------------------------------------------------------------- interiores
+func _build_cave(ground: MapLayer, deco: MapLayer) -> void:
+	var things := {"K": "cave_coal", "G": "cave_crystal", "P": "cave_stalagmite", "M": "cave_cart", "C": "cave_beam", "S": "sign"}
+	for y in map.height():
+		for x in map.width():
+			var c := map.tile_at(Vector2i(x, y))
+			var dst := Rect2(x * TS, y * TS, TS, TS)
+			if c == "W":
+				var below := map.tile_at(Vector2i(x, y + 1))
+				var face := below != "W" and y + 1 < map.height()
+				_put(ground, dst, ["cave_wall_face" if face else "cave_wall_top"])
+				continue
+			if c == "~":
+				_put(ground, dst, ["cave_water_%d" % (_hash(x, y, 17) % 2)])
+				continue
+			_put(ground, dst, ["cave_floor_%d" % (_hash(x, y, 11) % 2)])
+			if c == "r":
+				var vertical := map.tile_at(Vector2i(x, y - 1)) == "r" or map.tile_at(Vector2i(x, y + 1)) == "r"
+				_put(deco, dst, ["cave_rails" if vertical else "cave_rails_h"])
+			elif c == "X":
+				var edge := x == 0 or y == 0 or x == map.width() - 1 or y == map.height() - 1
+				_put(deco, dst, ["exit_mat" if edge else "cave_ladder"])
+			elif things.has(c):
+				_put(deco, dst, [things[c]])
+
+
 func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
+	if map.theme == "cueva":
+		_build_cave(ground, deco)
+		return
 	var lab := map.theme == "laboratorio"
 	var pre := "lab_" if lab else ""
 	var consumed := {}
@@ -278,6 +306,8 @@ func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
 					_put(deco, dst, ["lab_machine" if lab else "machine"])
 				"G":
 					_put(deco, dst, ["lab_tube"])
+				"S":
+					_put(deco, dst, ["sign"])
 
 
 # ---------------------------------------------------------------- respaldo

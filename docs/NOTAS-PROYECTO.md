@@ -1,8 +1,28 @@
 # NOTAS DEL PROYECTO: Sinnoh Coop
 Fangame de Pokémon ambientado en Sinnoh, solo Android, con cooperativo online real para 2 jugadores.
-Versión de estas notas: **21 dic 2026 · estado: H2, v0.6 (Pueblo Brisa) y v0.7 (personajes, laboratorio, elección chico/chica) PROBADOS por el usuario en móviles; v0.8 (Ruta 201, Lago Veraz, capítulo 1 con los 12 iniciales y combate contra Starly) escrito y verificado con Godot headless, pendiente de probar en móviles.**
+Versión de estas notas: **26 dic 2026 · v0.33**
 
-> **Para el chat nuevo:** lee este archivo completo. El proyecto actual es el ZIP más reciente (`sinnoh-coop-H4-v0.8.zip`; acumulativo, trae todo). Antes de programar, confirma con el usuario cuál es el siguiente paso (sección 9). No empieces de cero ni rehagas lo que ya funciona.
+> **Para el chat nuevo:** lee primero la sección 0. El proyecto actual es `sinnoh-coop-v0.33.zip` (acumulativo). No hace falta releer todo el código para un cambio puntual. No empieces de cero ni rehagas lo que ya funciona.
+
+## 0. Estado actual (manda sobre cualquier sección anterior que lo contradiga)
+
+Cómo responder (pedido del usuario): en español, muy poco texto, sin intro ni resúmenes, sin "tienes razón", sin disculpas, sin explicar el código, sin negritas ni viñetas. Entregas pequeñas (una cosa por vez), probar solo lo que se tocó. No está obligado a preguntar antes de cada paso si la petición es clara. Plan gratis.
+
+Hecho: capítulo 1 completo hasta la Medalla Lignito; mapas de Pueblo Brisa a Ciudad Pirita con interiores, Puerta Pirita, Mina Pirita y Galería Antigua; día y noche; encuentros en rutas y cuevas (pueblos y ciudades sin encuentros); combates individuales y dobles (seguir al compañero), 15 entrenadores y gimnasio; tiendas, Centro Pokémon, PC, Mochila, objetos y PP; habilidades (incluidas ocultas, 5% en salvajes); 92 MT y 8 MO ilimitadas.
+
+v0.30: Intercambiar entre jugadores (mirar al compañero y A). El Pokémon viaja con su objeto y evoluciona al recibirse (Kadabra, Machoke, Graveler; Onix necesita Revestimiento Metálico, hay uno en Mina Pirita planta; Piedra Eterna lo impide salvo en Kadabra). Probado en PC (test_trade, test_game_sim, test_save, test_dex, test_story); sin probar en móviles.
+
+v0.31: unión con la v0.29 de televisión del usuario (Televisión Jubileo y lotería, escena del Equipo Galaxia en Jubileo, Golpe Roca rompe rocas de cueva, Repartir Exp, Más PP, Bloc de notas, Stunky y Glameow). Pruebas headless sin fallos; la escena Galaxia no se ha jugado de principio a fin; sin probar en móviles.
+
+v0.32: evoluciones por amistad (220 al subir de nivel; +10 por nivel, +3 por combate ganado, +1 cada 64 pasos; Budew solo de día) y por piedra (Lunar y Día, en tiendas tras la medalla). Luchar entre jugadores, individual o dobles (cada jugador necesita 6 Pokémon en el equipo, desde v0.33), con reto que el otro acepta; equipos curados, sin mochila, no cambia PS, experiencia ni dinero; si alguien se desconecta se cancela. Pruebas headless sin fallos; sin probar en móviles.
+
+Probado: las pruebas headless pasan en PC. Lo último que el usuario confirmó en móviles es antiguo (hacia v0.8.1); de v0.9 a v0.29 no hay confirmación en móviles.
+
+Origen de v0.28: unión de la v0.26 (habilidades ocultas) con una v0.27 que el usuario trajo (objetos, PP, PC, objetos del mapa).
+
+Pendiente conocido: Ruta 204 cerrada; Nosepass no evoluciona todavía; la mayoría de las MT aún no se consiguen en el mapa (solo 01, 09, 39, 70 y 76); Cacheo y Liviano sin efecto; el líder y la historia siguen a partir de la primera medalla. Siguiente paso: lo decide el usuario.
+
+Pruebas: `godot --headless --path . -s tests/test_X.gd`; battle_view y game_sim se corren como escena `res://tests/test_X.tscn`. Datos: `python3 tools/gen_dex.py --cache <carpeta>`.
 
 ---
 
@@ -201,3 +221,64 @@ Si algo falla: captura del error y de la pantalla; para fallos de compilación, 
 - **v0.8 (21 dic):** Ruta 201 (30x46) y Lago Veraz (36x26); capítulo 1 completo con dos jugadores (sistema de historia dirigido por el servidor, `scripts/story/`); 12 iniciales (selector sin repetir; los gemelos eligen el que le gana a cada jugador); combate doble contra 2 Starly de nivel 2 con iniciales de nivel 5 que no se puede perder; datos reales de 14 Pokémon y 18 tipos (`tools/gen_dex.py`); cargador de los sprites del usuario (`assets/pokemon/`); puerta de espera para los dos jugadores; pausa y reanudación de escenas. Se corrigieron dos fallos hallados con las pruebas y las capturas: los obreros del norte se podían rodear, y el aviso de espera tapaba el cuadro de información. ZIP: `sinnoh-coop-H4-v0.8.zip`. Verificado con Godot 4.3 headless (test_story 819, test_dex 912, test_battle 283, test_save 83, test_world_art 734, test_game_sim 129, test_battle_view 11) y capturas del render real con xvfb; **sin probar en móviles**.
 
 - **v0.8.1 (22 dic):** el usuario reportó que al unirse el segundo jugador hay teletransporte pero no empieza la historia. No reproducido en PC. Blindaje: el servidor repite diálogos/selector hasta recibir respuesta, punto de reanudación tras el teletransporte de la intro, versión y estado de historia en el HUD. Probado en headless con dos instancias; sin probar en móviles.
+
+- **v0.9 (23 dic):** v0.8.1 probada en móviles por el usuario (todo bien). Añadido: experiencia y niveles para el Pokémon al frente, captura con Poké Ball en combates salvajes (10 iniciales, +1 al ganar si quedan menos de 5, equipo máx. 6, sin cajas), elegir quién combate desde Equipo. Probado en PC con dos instancias; sin probar en móviles. Siguiente: combate contra los gemelos o camino a Pueblo Arena (preguntar).
+
+- **v0.10 (23 dic):** combate contra Dante y Dalia en el laboratorio tras el encargo (paso 5; GO_ARENA pasa a 6). Rivales al nivel del Pokémon al frente (mín. 5); se puede perder una vez, la revancha no. Mundos en el antiguo paso 5 lo juegan al abrir. v0.9 y v0.10 sin probar en móviles. Siguiente: camino a Pueblo Arena.
+
+- **v0.11 (23 dic):** Ruta 201 se abre al este y lleva a Pueblo Arena (mapa nuevo, 40x30: laboratorio de Serbal, Centro, tienda, casas cerradas, mar, salida norte a Ruta 202 cerrada). Solo mapa; la historia del pueblo y sus interiores quedan pendientes. Sin probar en móviles.
+
+- **v0.12 (23 dic):** mapas Ruta 202, Ciudad Jubileo, Ruta 203 y Ciudad Pirita (primer gimnasio, cerrado). Solo mapa: sin encuentros en rutas nuevas, sin interiores ni cueva Puerta Pirita. Sin probar en móviles.
+
+- **v0.13 (23 dic):** 20 interiores (Pueblo Arena, Ciudad Jubileo, Ciudad Pirita), puertas abiertas, NPC, letreros y decoración exterior. Sin rivales, sin líder, sin especies nuevas, rutas 202/203 sin encuentros. Generado en tools/interiors_city.py. Sin probar en móviles.
+
+- **v0.14 (23 dic):** 92 especies con líneas evolutivas completas (hasta gen 4) en la dex; ataques por nivel hasta 100 (solo los que soporta el motor). Evolución por nivel activa al ganar experiencia; piedra, intercambio y amistad guardadas pero sin activar. Sin zonas de aparición ni entrenadores nuevos. Sin probar en móviles.
+
+- **v0.15 (23 dic):** ciclo día/noche (scripts/day_clock.gd): 90 min reales por día, mañana 04-12, tarde 12-20, noche 20-04; reloj del anfitrión guardado en el mundo, solo avanza en partida; luz solo en exteriores; hora en el HUD. Sin probar en móviles.
+
+- **v0.16 (23 dic):** encuentros por hora en Ruta 201, 202 y 203 (props encuentros, encuentros_tarde, encuentros_noche) y hierba nueva en el exterior del Lago Veraz, según las tablas del usuario. Añadidos Rattata y Taillow (96 especies). Niveles elegidos: 201 y lago 2-4, 202 3-6, 203 5-8. Pueblo Brisa y Pueblo Arena siguen con Starly/Bidoof. Sin probar en móviles.
+
+- **v0.17 (23 dic):** sin encuentros salvajes en pueblos y ciudades (decisión del usuario).
+
+- **v0.18 (23 dic):** Puerta Pirita (planta y sótano), Mina Pirita (planta y sótano) y Galería Antigua (zona extra). Ruta 203 -> Puerta Pirita -> Ciudad Pirita; entrada de la mina al sureste de la ciudad. Tema de interior "cueva" (tools/cave_maps.py, tools/art_cave.py). Distribución propia, sin encuentros, sin líder. Sin probar en móviles.
+
+- **v0.19 (23 dic):** encuentros en Puerta Pirita (niv. 5-8) y Mina Pirita (niv. 6-10), cualquier horario; en cuevas salen al caminar por el suelo (mitad de frecuencia que la hierba). Galería Antigua sin tabla. Añadidas líneas de Psyduck y Nosepass. Sin probar en móviles.
+
+v0.20: todos los ataques funcionan (scripts/battle/battle_engine.gd, efectos por codigo "fx" de gen_dex). Estados, cambios, clima, pantallas, rachas y huidas. Sin probar en moviles. Pendiente: relevos y equipos de mas de dos, habilidades, objetos, PP (lo que depende de ellos falla: Relevo, Lanzamiento, Don Natural, Truco, Imitacion; Puas Toxicas se ponen pero no actuan). Abra propio lleva Placaje ademas de Teletransporte.
+
+v0.21: combates individuales (salvajes; _start_trainer_battle listo para entrenadores del mapa, sin colocar ninguno) y dobles al seguir
+(A mirando al companero > Seguir). Cada jugador puede tener su combate a la vez (Game._sessions). Cambios, relevo, huida (termina el
+combate de los dos), 2 contra 1, Relevo, Rugido/Remolino, Persecucion y Puas Toxicas. La experiencia se reparte entre los Pokemon que
+combatieron y siguen en pie. Pendiente: Intercambiar, Luchar entre jugadores, PS persistentes/Centro Pokemon (cada combate empieza
+con todos sanos), habilidades, objetos, PP. Sin probar en telefonos.
+
+v0.22: 15 entrenadores (scripts/story/trainer_data.gd) en Ruta 202, Escuela, Ruta 203, Puerta Pirita sotano y Galeria Antigua, minimo 2
+Pokemon, nombres y dialogos propios. Cada jugador los vence por separado (slot "beaten"); siguiendose se combate en doble. Los de la
+Escuela se retan hablandoles. Al perder, el entrenador no insiste hasta salir de su vista. Nuevas familias: Budew, Burmy, Buizel,
+Cherubi, Ponyta, Wurmple, Shellos. Sin probar en telefonos.
+
+v0.23: gimnasio de Ciudad Pirita. 3 entrenadores y lider + ayudante, siempre dobles y con los dos jugadores dentro. El lider exige vencer
+a los 3. Lider y ayudante usan cada uno sus Pokemon (campo "owner"). Medalla Lignito guardada en slot "beaten" (gym_roco) y visible en
+Equipo. Ataques nuevos: Excavar (con turno bajo tierra) y Golpe Roca. Sin probar en telefonos.
+
+v0.24: capitulo 1 completo hasta la Medalla Lignito (pasos 6 a 16, dialogos propios; ZONES y STORY_NPCS en story_data.gd): Serbal y
+Pokedex, Diario y paquete en casa, leccion de captura, paquete a los gemelos, tres cupones y Poketch, revancha en Ruta 203, MO Golpe
+Roca, Roco en la mina, gimnasio y medalla. Rutas 202 y 203 cerradas hasta su paso. PS y estados persisten; Centro Pokemon (tambien
+mama y papa) cura y fija el punto de regreso; al quedarse sin Pokemon se vuelve ahi curado y se pierde 10% del dinero. Tienda, Mochila,
+Pokedex, pociones en combate, dinero por entrenador. Pendiente: PC/cajas, PP, habilidades, objetos equipados, usar MO en el mapa,
+Antidoto en combate, Intercambiar y Luchar. Sin probar en telefonos.
+
+## v0.25 Habilidades
+
+- Datos en DexData.ABILITIES (41) y "abilities"/"female" por especie (tools/gen_dex.py, descripciones propias).
+- El equipo guarda "ab" (ranura de habilidad) y "sx" (sexo). Efectos en battle_engine.gd (_has, _on_entry, BREAKABLE).
+- Sin efecto hasta que existan objetos equipados: Gula y Viscosidad. Recogida da a veces una Pocion al ganar.
+
+## v0.26 Habilidades ocultas
+
+- "hidden" por especie; ranura 2 de "ab". 5% de los salvajes (HIDDEN_CHANCE). Cacheo y Liviano sin efecto hasta que haya objetos equipados.
+
+## v0.28 Union de v0.26 y v0.27, y MT
+
+- DexData.MACHINES (tm01-tm92, hm01-hm08) y "tm" por especie. ItemData.info arma los objetos; WorldSave.teach. Las MT y MO son ilimitadas.
+- En el mapa: MT09 Ruta 203, MT70 y MT01 en Puerta Pirita, MT39 Mina Pirita; MT76 la da Roco.
