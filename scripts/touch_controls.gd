@@ -3,9 +3,9 @@ extends Control
 ## Cruceta tactil virtual. Usa eventos de pantalla tactil directamente (multitoque seguro).
 ## En PC, "emulate_touch_from_mouse" permite probarla con el raton.
 
-const RADIUS := 100.0
-const GRAB_RADIUS := 160.0
-const DEADZONE := 24.0
+const RADIUS := 130.0
+const GRAB_RADIUS := 205.0
+const DEADZONE := 30.0
 const MARGIN := 40.0
 
 var direction := Vector2i.ZERO
@@ -75,10 +75,10 @@ func _draw() -> void:
 	for dir in arrows:
 		var v: Vector2 = arrows[dir]
 		var perp := Vector2(-v.y, v.x)
-		var tip := c + v * (RADIUS - 16.0)
-		var base := c + v * (RADIUS - 54.0)
-		var outer := PackedVector2Array([tip + v * 4.0, base + perp * 24.0 - v * 3.0, base - perp * 24.0 - v * 3.0])
+		var tip := c + v * (RADIUS - 21.0)
+		var base := c + v * (RADIUS - 70.0)
+		var outer := PackedVector2Array([tip + v * 5.0, base + perp * 31.0 - v * 4.0, base - perp * 31.0 - v * 4.0])
 		draw_colored_polygon(outer, Color(0.08, 0.11, 0.25, 0.70))
-		var pts := PackedVector2Array([tip, base + perp * 20.0, base - perp * 20.0])
+		var pts := PackedVector2Array([tip, base + perp * 26.0, base - perp * 26.0])
 		var col := Color(0.99, 0.88, 0.56, 0.95) if dir == direction else Color(0.91, 0.72, 0.34, 0.60)
 		draw_colored_polygon(pts, col)

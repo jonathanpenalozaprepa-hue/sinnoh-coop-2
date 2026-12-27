@@ -34,7 +34,7 @@ signal trade_updated(state: Dictionary)                      # intercambio con e
 
 const TILE := MapData.TILE
 const STEP_TIME := 0.20           # segundos por casilla
-const RUN_STEP_TIME := 0.11        # con las zapatillas para correr
+const RUN_STEP_TIME := 0.14        # con las zapatillas para correr
 const SNAPSHOT_HZ := 20.0
 const ENCOUNTER_CHANCE := 0.10    # probabilidad por casilla de hierba alta pisada
 const GRACE_STEPS := 4            # casillas de hierba sin encuentro tras un combate
