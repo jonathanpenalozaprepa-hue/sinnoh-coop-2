@@ -46,7 +46,6 @@ var _objective_shown := ""
 var _gate_panel: PanelContainer
 var _gate_label: Label
 var _pause_layer: Control
-var _test_btn: Button
 var _flash: ColorRect
 var _fade_tween: Tween = null
 var _fade_until_ms := 0             # hasta cuando dura un fundido de escena (el cambio de mapa no pone otro encima)
@@ -165,18 +164,6 @@ func _build_hud() -> void:
 	leave_btn.offset_bottom = 72
 	leave_btn.pressed.connect(func(): Net.leave(""))
 	root.add_child(leave_btn)
-
-	_test_btn = Button.new()
-	_test_btn.text = "Combate (prueba)"
-	PixelUi.style_button(_test_btn, 22)
-	_test_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_test_btn.offset_left = -260
-	_test_btn.offset_right = -16
-	_test_btn.offset_top = 84
-	_test_btn.offset_bottom = 140
-	_test_btn.visible = false           # solo cuando los dos ya tienen un Pokemon
-	_test_btn.pressed.connect(func(): Game.request_test_battle())
-	root.add_child(_test_btn)
 
 	var team_btn := Button.new()
 	team_btn.text = "Equipo"
@@ -494,7 +481,6 @@ func _sync_roster() -> void:
 			if int(_view_body.get(id, -1)) != nb:
 				_view_body[id] = nb
 				(_views[id] as PlayerView).set_body(nb)
-	_test_btn.visible = Game.has_teams()
 	if _team_panel.visible:
 		_refresh_team()
 	# Si aun no elegi mi aspecto, se muestra el selector (una sola vez por mundo).

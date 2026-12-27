@@ -77,6 +77,8 @@ class Session:
 	var story := false
 	var trainer := ""
 	var pvp := false              # duelo: choices va por combatiente (0..3)
+	var xp_goal := 0              # nivel que deben alcanzar al vencer a todos los rivales (0: formula normal)
+	var grown: Dictionary = {}    # "hueco:indice" -> subio de nivel (para evolucionar al terminar)
 
 var _sessions: Array = []
 var _duel: Dictionary = {}      # reto pendiente: {"from": peer, "doubles": bool}
@@ -191,22 +193,6 @@ func request_interact() -> void:
 func request_save() -> void:
 	if Net.active and multiplayer.is_server() and not _world.is_empty():
 		_save_now()
-
-
-## Boton de prueba: pide al servidor iniciar un combate ahora mismo.
-func request_test_battle() -> void:
-	if not Net.active:
-		return
-	if multiplayer.is_server():
-		_server_test_battle(1)
-	else:
-		_s_request_test_battle.rpc_id(1)
-
-
-func _server_test_battle(peer: int) -> void:
-	if not _trade.is_empty():
-		return
-	_start_battle("", 0 if follower != 0 else peer)
 
 
 ## Los dos jugadores ya tienen al menos un Pokemon (hasta entonces no hay combates).
@@ -1039,7 +1025,9 @@ func _battle_timeout(session: Session) -> void:
 
 func _resolve_battle_turn(session: Session) -> void:
 	var engine := session.engine
+	engine.on_defeat = _on_foe_down.bind(session)
 	var events: Array = engine.resolve_turn(session.choices)
+	engine.on_defeat = Callable()
 	session.choices = {}
 	var is_over: bool = engine.over
 	for i in session.peers:
@@ -1054,6 +1042,8 @@ func _resolve_battle_turn(session: Session) -> void:
 	engine.captured = []
 	if is_over and str(engine.result) == "win":
 		_reward_battle(session, events)
+	if is_over:
+		_finish_growth(session, events, str(engine.result) == "win")
 	var info := {
 		"balls": _usable_balls(session),
 		"events": events,
@@ -1155,31 +1145,61 @@ func _after_battle(session: Session, won: bool) -> void:
 		_story_broadcast()
 
 
-func _reward_battle(session: Session, events: Array) -> void:
-	var total := 0
-	for m in session.engine.defeated():
-		total += int((BattleData.SPECIES[str(m["species"])] as Dictionary)["exp"]) * int(m["level"]) / 7
+## La experiencia se reparte en el momento en que cae (o se atrapa) cada rival, entre los Pokemon de
+## cada jugador que combatieron y siguen en pie.
+func _on_foe_down(foe: Dictionary, session: Session) -> void:
+	var engine := session.engine
+	var total := int((BattleData.SPECIES[str(foe["species"])] as Dictionary)["exp"]) * int(foe["level"]) / 7
 	if session.trainer != "":
 		total = total * 3 / 2
-	if session.trainer == "gym_roco":
-		events.append({"t": "msg", "text": "¡Reciben la Medalla Lignito!"})
+	if session.xp_goal > 0:
+		var from := StoryData.STARTER_LEVEL
+		total = maxi(total, (session.xp_goal * session.xp_goal * session.xp_goal - from * from * from + 1) / 2)
 	for i in session.peers:
-		var fought := session.engine.participants(int(i))
+		var fought := engine.participants(int(i))
 		for k in fought:
-			var mon: Dictionary = WorldSave.slot_data(_world, int(i))["team"][int(k)]
-			if BattleData.ability_of(str(mon["species"]), int(mon.get("ab", 0))) == "pickup" and _encounter_rng.randi_range(1, 10) == 1:
-				var found: String = ["potion", "antidote", "repel", "escape_rope", "ball"][_encounter_rng.randi_range(0, 4)]
-				WorldSave.add_item(_world, int(i), found, 1)
-				events.append({"t": "msg", "text": "%s encontró %s." % [BattleData.species_name(str(mon["species"])), ItemData.item_name(found)]})
-			for text in WorldSave.grant_xp(_world, int(i), maxi(1, total / fought.size()), int(k), DayClock.stage(clock) == 2):
-				events.append({"t": "msg", "text": "%s: %s" % [str((_world["slots"][i] as Dictionary)["name"]), text]})
+			_battle_xp(session, int(i), int(k), maxi(1, total / fought.size()))
 		# Repartir Exp: quien lo lleva se queda con la mitad.
 		var team: Array = WorldSave.slot_data(_world, int(i))["team"]
 		for k in team.size():
 			var holder: Dictionary = team[k]
 			if str(holder.get("item", "")) == "exp_share" and int(holder.get("hp", 1)) > 0 and not fought.has(k):
-				for text in WorldSave.grant_xp(_world, int(i), maxi(1, total / 2), k, DayClock.stage(clock) == 2):
-					events.append({"t": "msg", "text": "%s: %s" % [str((_world["slots"][i] as Dictionary)["name"]), text]})
+				_battle_xp(session, int(i), k, maxi(1, total / 2))
+
+
+func _battle_xp(session: Session, slot: int, index: int, amount: int) -> void:
+	var mon: Dictionary = WorldSave.slot_data(_world, slot)["team"][index]
+	var level := int(mon["level"])
+	var texts := WorldSave.grant_xp(_world, slot, amount, index, DayClock.stage(clock) == 2, true)
+	if texts.is_empty():
+		return
+	var key := "%d:%d" % [slot, index]
+	session.grown[key] = bool(session.grown.get(key, false)) or int(mon["level"]) > level
+	for text in texts:
+		session.engine._msg("%s: %s" % [str((_world["slots"][slot] as Dictionary)["name"]), text])
+	if int(mon["level"]) > level:
+		session.engine.level_up(slot, index, int(mon["level"]), mon.get("moves", []))
+
+
+func _finish_growth(session: Session, events: Array, won: bool) -> void:
+	for key in session.grown:
+		var slot := int((key as String).get_slice(":", 0))
+		var index := int((key as String).get_slice(":", 1))
+		for text in WorldSave.after_battle_growth(_world, slot, index, bool(session.grown[key]), won, DayClock.stage(clock) == 2):
+			events.append({"t": "msg", "text": "%s: %s" % [str((_world["slots"][slot] as Dictionary)["name"]), text]})
+	session.grown = {}
+
+
+func _reward_battle(session: Session, events: Array) -> void:
+	if session.trainer == "gym_roco":
+		events.append({"t": "msg", "text": "¡Reciben la Medalla Lignito!"})
+	for i in session.peers:
+		for k in session.engine.participants(int(i)):
+			var mon: Dictionary = WorldSave.slot_data(_world, int(i))["team"][int(k)]
+			if BattleData.ability_of(str(mon["species"]), int(mon.get("ab", 0))) == "pickup" and _encounter_rng.randi_range(1, 10) == 1:
+				var found: String = ["potion", "antidote", "repel", "escape_rope", "ball"][_encounter_rng.randi_range(0, 4)]
+				WorldSave.add_item(_world, int(i), found, 1)
+				events.append({"t": "msg", "text": "%s encontró %s." % [BattleData.species_name(str(mon["species"])), ItemData.item_name(found)]})
 		if session.engine.wild and WorldSave.balls(_world, i) < WorldSave.MIN_BALLS:
 			WorldSave.set_balls(_world, i, WorldSave.balls(_world, i) + 1)
 
@@ -1217,6 +1237,7 @@ func _abort_battle(reason: String) -> void:
 
 func _abort_session(session: Session, reason: String) -> void:
 	_sessions.erase(session)
+	_finish_growth(session, [], false)
 	for k in session.peers:
 		if session.trainer != "":
 			_ignored["%d:%s" % [int(k), session.trainer]] = true
@@ -2337,12 +2358,14 @@ func _story_battle_start(kind: String) -> void:
 			if not BattleData.has_species(species):
 				species = "starly"
 			rivals.append({"species": species,
-				"level": maxi(StoryData.STARTER_LEVEL, int(WorldSave.lead_spec(_world, i)["level"]))})
+				"level": StoryData.STARTER_LEVEL})
 		# El primer intento se puede perder; si lo pierden, en la revancha ya no.
 		_begin_battle(peers, rivals, false, true, _twin_losses > 0)
 		return
 	var starly := {"species": "starly", "level": StoryData.STARLY_LEVEL}
 	_begin_battle(peers, [starly.duplicate(), starly.duplicate()], false, true, true)
+	if not _sessions.is_empty():
+		(_sessions.back() as Session).xp_goal = StoryData.STARTER_LEVEL + 1
 
 
 func _server_scene_ack(peer: int, seq: int) -> void:
@@ -2441,13 +2464,6 @@ func _s_battle_choice(slot: int, target: int) -> void:
 	if not multiplayer.is_server():
 		return
 	_server_receive_choice(multiplayer.get_remote_sender_id(), slot, target)
-
-
-@rpc("any_peer", "call_remote", "reliable")
-func _s_request_test_battle() -> void:
-	if not multiplayer.is_server():
-		return
-	_server_test_battle(multiplayer.get_remote_sender_id())
 
 
 @rpc("authority", "call_remote", "reliable")

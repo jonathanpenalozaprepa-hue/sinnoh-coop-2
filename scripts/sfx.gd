@@ -30,6 +30,7 @@ var _prev: Dictionary = {}           # resumen de mi ficha para notar subidas de
 var _count := 0
 var _later: Array = []               # sonidos que esperan a que se cierre el combate
 var _in_view := false
+var _level_heard := false
 var _shop_until := 0
 var _saved_ms := -45000
 
@@ -363,12 +364,15 @@ func _battle_closed() -> void:
 	_in_view = false
 	var wait := 0.2
 	for entry in _later:
+		if entry[0] == "level_up" and _level_heard:
+			continue
 		play(entry[0], 1.0, 0.0, wait)
 		if entry[1] != "":
 			cry(entry[1], 1.0, 0.0, wait + 2.1)
 			wait += 1.5
 		wait += 1.2
 	_later = []
+	_level_heard = false
 
 
 func move_sound(move_id: String) -> String:
@@ -417,6 +421,9 @@ func battle_event(ev: Dictionary, mons: Array) -> void:
 				play("st_cure")
 			else:
 				play("st_psn" if st == "tox" else "st_" + st)
+		"level":
+			_level_heard = true
+			play("level_up")
 		"heal":
 			play("heal_hp")
 		"ball":

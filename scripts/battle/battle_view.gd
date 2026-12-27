@@ -416,6 +416,12 @@ func _show_event(ev: Dictionary) -> void:
 			_float_text(t, "-%d" % int(ev["amount"]), Color(1.0, 0.45, 0.38), 0.0)
 			if bool(ev.get("crit", false)):
 				_float_text(t, "¡CRÍTICO!", BattleUi.AMBER, -34.0)
+		"level":
+			var lv := int(ev["target"])
+			(_mons[lv] as Dictionary).merge(ev["mon"], true)
+			_hp[lv] = int(_mons[lv]["hp"])
+			_refresh_card(lv)
+			_float_text(lv, "¡Nv %d!" % int(_mons[lv]["level"]), BattleUi.AMBER, 0.0)
 		"miss":
 			_float_text(int(ev["target"]), "Falla", Color.WHITE, 0.0)
 		"stat":
@@ -446,6 +452,19 @@ func _show_event(ev: Dictionary) -> void:
 			(_cards[f] as StatusCard).dim()
 	if ev.has("text"):
 		_say(str(ev["text"]))
+
+
+## Rehace la tarjeta de un puesto (subida de nivel).
+func _refresh_card(i: int) -> void:
+	var old: StatusCard = _cards[i]
+	old.hide()
+	old.queue_free()
+	var c := StatusCard.new()
+	c.setup(_mons[i], _tag_text(i), i == _my_idx, i < 2)
+	c.set_status(str(_mons[i].get("status", "")), bool(_mons[i].get("conf", false)))
+	_arena.add_child(c)
+	_cards[i] = c
+	_layout_arena()
 
 
 func _say(text: String) -> void:

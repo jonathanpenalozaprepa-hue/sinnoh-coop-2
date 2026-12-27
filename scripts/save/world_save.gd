@@ -804,7 +804,8 @@ static func set_lead(world: Dictionary, slot: int, index: int) -> bool:
 
 
 ## Experiencia al primer Pokemon (curva "media rapida": nivel al cubo). Devuelve los mensajes a mostrar.
-static func grant_xp(world: Dictionary, slot: int, amount: int, index: int = 0, night: bool = false) -> Array:
+## `in_battle`: sube de nivel pero deja la evolucion y la amistad del combate para el final (ver `after_battle_growth`).
+static func grant_xp(world: Dictionary, slot: int, amount: int, index: int = 0, night: bool = false, in_battle: bool = false) -> Array:
 	var team: Array = ((world["slots"] as Array)[slot] as Dictionary)["team"]
 	var out: Array = []
 	if index < 0 or index >= team.size() or amount <= 0:
@@ -817,28 +818,50 @@ static func grant_xp(world: Dictionary, slot: int, amount: int, index: int = 0, 
 	var name := BattleData.species_name(str(m["species"]))
 	out.append("%s gana %d puntos de experiencia." % [name, amount])
 	ensure_moves(m)
-	add_friendship(m, 3)      # cada combate ganado
+	if not in_battle:
+		add_friendship(m, 3)      # cada combate ganado
 	var before := level
 	while level < 100 and xp >= (level + 1) * (level + 1) * (level + 1):
 		level += 1
 		out.append("¡%s sube al nivel %d!" % [name, level])
 		_learn_at(m, level, name, out)
 		add_friendship(m, 10)
-	var evolved := BattleData.level_evolution(str(m["species"]), level)
-	if evolved == "" and level > before:
-		evolved = BattleData.friend_evolution(str(m["species"]), friendship(m), night)
-	if str(m.get("item", "")) == "everstone":
-		evolved = ""
-	if evolved != "":
-		m["species"] = evolved
-		out.append("¡%s evolucionó a %s!" % [name, BattleData.species_name(evolved)])
-		_learn_at(m, level, BattleData.species_name(evolved), out)
-	if m.has("hp") and int(m["hp"]) > 0:
-		var old_max := max_hp({"species": str(m["species"]), "level": int(m["level"])})
-		m["hp"] = int(m["hp"]) + maxi(0, max_hp({"species": str(m["species"]), "level": level}) - old_max)
+	var old_max := max_hp({"species": str(m["species"]), "level": int(m["level"])})
 	m["level"] = level
+	if m.has("hp") and int(m["hp"]) > 0:
+		m["hp"] = int(m["hp"]) + maxi(0, max_hp(m) - old_max)
+	if not in_battle:
+		_evolve(m, name, level > before, night, out)
 	m["xp"] = mini(xp, (level + 1) * (level + 1) * (level + 1) - 1)
 	return out
+
+
+## Lo que quedo pendiente al terminar un combate: amistad (si se gano) y evolucion.
+static func after_battle_growth(world: Dictionary, slot: int, index: int, leveled: bool, won: bool, night: bool) -> Array:
+	var team: Array = ((world["slots"] as Array)[slot] as Dictionary)["team"]
+	var out: Array = []
+	if index < 0 or index >= team.size():
+		return out
+	var m: Dictionary = team[index]
+	if won:
+		add_friendship(m, 3)
+	_evolve(m, BattleData.species_name(str(m["species"])), leveled, night, out)
+	return out
+
+
+static func _evolve(m: Dictionary, name: String, leveled: bool, night: bool, out: Array) -> void:
+	var level := int(m["level"])
+	var evolved := BattleData.level_evolution(str(m["species"]), level)
+	if evolved == "" and leveled:
+		evolved = BattleData.friend_evolution(str(m["species"]), friendship(m), night)
+	if str(m.get("item", "")) == "everstone" or evolved == "":
+		return
+	var old_max := max_hp(m)
+	m["species"] = evolved
+	out.append("¡%s evolucionó a %s!" % [name, BattleData.species_name(evolved)])
+	_learn_at(m, level, BattleData.species_name(evolved), out)
+	if m.has("hp") and int(m["hp"]) > 0:
+		m["hp"] = int(m["hp"]) + maxi(0, max_hp(m) - old_max)
 
 
 # ---------------------------------------------------------------- intercambio entre jugadores

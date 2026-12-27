@@ -55,7 +55,7 @@ const STORY_NPCS := [
 const NEVER := 99         # "hasta" de un personaje que nunca desaparece
 
 const STARTER_LEVEL := 5
-const STARLY_LEVEL := 2
+const STARLY_LEVEL := 3
 
 ## Como arranca cada paso: "auto" = en cuanto estan los dos conectados; "gate" = cuando AMBOS pisan la zona
 ## del mapa; "none" = no hay escena. La zona sale de los objetos "zone" del mapa (evento y paso).

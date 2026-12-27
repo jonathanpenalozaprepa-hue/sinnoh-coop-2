@@ -70,6 +70,8 @@ var reserve: Array = []        # rivales que aun no han salido
 var _gone: Array = []          # rivales debilitados o atrapados que ya dejaron su puesto
 var _participants: Array = [{}, {}]
 var _run_tries := 0
+## Aviso al caer o ser atrapado un rival (el servidor reparte ahi la experiencia).
+var on_defeat := Callable()
 var _attacker := -1          # quien esta usando un ataque ahora (para Rompemoldes)
 var _entered := false        # ya se activaron las habilidades de salida
 
@@ -1270,6 +1272,35 @@ func _faint(i: int) -> void:
 	mons[i]["v"] = {}
 	mons[i]["status"] = ""
 	_log.append({"t": "faint", "target": i, "text": "%s se debilita." % _name(i)})
+	_report_defeat(mons[i])
+
+
+func _report_defeat(m: Dictionary) -> void:
+	if pvp or int(m["team"]) != 1 or m.has("paid") or not on_defeat.is_valid():
+		return
+	m["paid"] = true
+	on_defeat.call(m)
+
+
+## Pone a un Pokemon propio (equipo `idx`) en su nuevo nivel, en medio del combate.
+func level_up(i: int, idx: int, level: int, learned: Array) -> void:
+	for m in [mons[i]] + (bench[i] as Array):
+		if int(m.get("idx", -1)) != idx:
+			continue
+		var st := Data.calc_stats(str(m["species"]), level)
+		if int(m["hp"]) > 0:
+			m["hp"] = int(m["hp"]) + maxi(0, int(st["hp"]) - int(m["max_hp"]))
+		m["level"] = level
+		m["max_hp"] = int(st["hp"])
+		for k in ["atk", "def", "spa", "spd", "spe"]:
+			m[k] = int(st[k])
+		for id in learned:
+			if not (m["moves"] as Array).has(id) and (m["moves"] as Array).size() < 4:
+				(m["moves"] as Array).append(id)
+				(m["pp"] as Dictionary)[id] = int(Data.MOVES[id]["pp"])
+				(m["pp_max"] as Dictionary)[id] = int(Data.MOVES[id]["pp"])
+		if is_same(m, mons[i]):
+			_log.append({"t": "level", "target": i, "mon": public_mon(i)})
 
 
 func _protected(i: int) -> bool:
@@ -1440,6 +1471,8 @@ func _throw_ball(i: int, target: int, id: String = "ball") -> void:
 		captured.append(got)
 	_log.append({"t": "ball", "target": target, "owner": i, "ok": ok,
 		"text": ("¡%s atrapado!" if ok else "¡%s se escapó de la ball!") % tg["name"]})
+	if ok:
+		_report_defeat(tg)
 
 
 # ---------------------------------------------------------------- un ataque
