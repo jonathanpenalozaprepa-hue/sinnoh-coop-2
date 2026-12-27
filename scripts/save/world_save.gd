@@ -15,7 +15,7 @@ const MAX_TEAM := 6
 const BOXES := 8            # cajas del PC
 const BOX_SIZE := 30
 const MAX_NAME := 16
-const START_BALLS := 10
+const START_BALLS := 0        # las entrega el profesor Serbal
 const MIN_BALLS := 5        # al ganar un combate salvaje se encuentra una si quedan menos
 const CODE_PREFIX := "SCW1"
 

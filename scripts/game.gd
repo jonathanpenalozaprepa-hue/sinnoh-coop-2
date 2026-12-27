@@ -1190,6 +1190,11 @@ func _finish_growth(session: Session, events: Array, won: bool) -> void:
 	session.grown = {}
 
 
+## Hasta que Serbal entrega la Pokedex no hay forma de conseguir Poke Balls.
+func _has_pokedex(slot: int) -> bool:
+	return (WorldSave.slot_data(_world, slot).get("keys", []) as Array).has("pokedex")
+
+
 func _reward_battle(session: Session, events: Array) -> void:
 	if session.trainer == "gym_roco":
 		events.append({"t": "msg", "text": "¡Reciben la Medalla Lignito!"})
@@ -1200,7 +1205,7 @@ func _reward_battle(session: Session, events: Array) -> void:
 				var found: String = ["potion", "antidote", "repel", "escape_rope", "ball"][_encounter_rng.randi_range(0, 4)]
 				WorldSave.add_item(_world, int(i), found, 1)
 				events.append({"t": "msg", "text": "%s encontró %s." % [BattleData.species_name(str(mon["species"])), ItemData.item_name(found)]})
-		if session.engine.wild and WorldSave.balls(_world, i) < WorldSave.MIN_BALLS:
+		if session.engine.wild and _has_pokedex(int(i)) and WorldSave.balls(_world, i) < WorldSave.MIN_BALLS:
 			WorldSave.set_balls(_world, i, WorldSave.balls(_world, i) + 1)
 
 
@@ -2046,6 +2051,9 @@ func _server_buy(peer: int, item: String) -> void:
 		return
 	var slot := int(_slot_of_peer[peer])
 	if not ItemData.shop_stock(map_id, WorldSave.has_beaten(_world, slot, "gym_roco")).has(item):
+		return
+	if ItemData.info(item).has("ball") and not _has_pokedex(slot):
+		_send(peer, "_c_notice", ["Aún no puedes comprar Poké Balls."])
 		return
 	var price := int(ItemData.ITEMS[item]["price"])
 	if WorldSave.money(_world, slot) < price or WorldSave.item_count(_world, slot, item) >= 99:

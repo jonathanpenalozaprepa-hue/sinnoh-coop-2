@@ -17,8 +17,9 @@ var _reconnect_layer: Control
 var _reconnect_label: Label
 var _toast: Label
 var _team_panel: PanelContainer
-var _team_label: Label
-var _team_buttons: VBoxContainer
+var _team_title: Label
+var _team_grid: GridContainer
+var _dex_btn: Button
 var _map: MapDef = null
 var _map_idx := -1
 var _map_view: MapView = null
@@ -188,6 +189,9 @@ func _build_hud() -> void:
 		extra.offset_bottom = offset + 56
 		extra.pressed.connect(_open_sheet.bind(entry[1]))
 		root.add_child(extra)
+		if entry[1] == "pokedex":
+			_dex_btn = extra
+			extra.visible = false       # aparece cuando Serbal la entrega
 		offset += 68
 
 	if Net.is_host:
@@ -216,18 +220,46 @@ func _build_hud() -> void:
 
 	_team_panel = PanelContainer.new()
 	_team_panel.visible = false
-	_team_panel.position = Vector2(12, 120)
+	_team_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_team_panel.offset_left = 12
+	_team_panel.offset_top = 12
+	_team_panel.offset_right = -276     # deja libres los botones de la derecha
+	_team_panel.offset_bottom = -12
 	_team_panel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_team_panel.add_theme_stylebox_override("panel", PixelUi.box(Color.WHITE, 12.0))
-	_team_label = Label.new()
-	_team_label.add_theme_font_size_override("font_size", 20)
-	_team_label.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+	_team_panel.add_theme_stylebox_override("panel", BattleUi.flat(Color(0.05, 0.07, 0.15, 0.98), Color(0.91, 0.72, 0.34), 3, 10))
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
 	var team_box := VBoxContainer.new()
-	team_box.add_child(_team_label)
-	_team_buttons = VBoxContainer.new()
-	team_box.add_child(_team_buttons)
-	_team_panel.add_child(team_box)
+	team_box.add_theme_constant_override("separation", 8)
+	var header := HBoxContainer.new()
+	_team_title = _team_text("", 22, Color(0.98, 0.93, 0.78))
+	_team_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_team_title)
+	var close := Button.new()
+	close.text = "Cerrar"
+	PixelUi.style_button(close, 20)
+	close.pressed.connect(_toggle_team)
+	header.add_child(close)
+	team_box.add_child(header)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_team_grid = GridContainer.new()
+	_team_grid.columns = 2
+	_team_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_team_grid.add_theme_constant_override("h_separation", 10)
+	_team_grid.add_theme_constant_override("v_separation", 10)
+	scroll.add_child(_team_grid)
+	team_box.add_child(scroll)
+	margin.add_child(team_box)
+	_team_panel.add_child(margin)
 	root.add_child(_team_panel)
+	_team_panel.visibility_changed.connect(func():
+		# con el equipo abierto la cruceta no se ve ni mueve al personaje
+		_touch.reset()
+		_touch.visible = not _team_panel.visible
+		_touch.set_process_input(not _team_panel.visible))
 
 	_toast = Label.new()
 	_toast.add_theme_font_size_override("font_size", 22)
@@ -416,48 +448,120 @@ func _show_toast(text: String) -> void:
 func _toggle_team() -> void:
 	_team_panel.visible = not _team_panel.visible
 	Sfx.play("open" if _team_panel.visible else "close")
-	_refresh_team()
-	_team_panel.call_deferred("reset_size")
+	if _team_panel.visible:
+		_team_panel.move_to_front()
+		_refresh_team()
 
 
 func _refresh_team() -> void:
-	var lines: PackedStringArray = ["Tu equipo"]
-	var me := multiplayer.get_unique_id()
-	if Game.roster.has(me):
-		if ((Game.roster[me] as Dictionary).get("team", []) as Array).is_empty():
-			lines.append("Aún no tienes Pokémon")
-		for m in ((Game.roster[me] as Dictionary).get("team", []) as Array):
-			var md: Dictionary = m
-			var sp := str(md["species"])
-			var shown := sp
-			if BattleData.SPECIES.has(sp):
-				shown = str((BattleData.SPECIES[sp] as Dictionary).get("name", sp))
-			if str(md.get("nick", "")) != "":
-				shown = str(md["nick"])
-			var full := WorldSave.max_hp(md)
-			lines.append("%s  Nv. %d  PS %d/%d %s" % [shown, int(md["level"]), int(md.get("hp", full)), full, str(md.get("status", "")).to_upper()])
-			lines.append("   Amistad: %d" % WorldSave.friendship(md))
-			if str(md.get("item", "")) != "":
-				lines.append("   Lleva: %s" % ItemData.item_name(str(md["item"])))
-			var ab := BattleData.ability_of(sp, int(md.get("ab", 0)))
-			if ab != "":
-				lines.append("   %s: %s" % [BattleData.ability_name(ab), str(DexData.ABILITIES[ab]["desc"])])
-	for c in _team_buttons.get_children():
+	for c in _team_grid.get_children():
 		c.hide()
 		c.queue_free()
-	if Game.roster.has(me):
-		if bool((Game.roster[me] as Dictionary).get("badge", false)):
-			lines.append("Medallas: Lignito")
-		lines.append("Poké Balls: %d" % int((Game.roster[me] as Dictionary).get("balls", 0)))
-		var team: Array = (Game.roster[me] as Dictionary).get("team", [])
-		for i in range(1, team.size()):
-			var b := Button.new()
-			b.text = "Usar a %s" % BattleData.species_name(str((team[i] as Dictionary)["species"]))
-			PixelUi.style_button(b, 20)
-			b.pressed.connect(func(): Game.request_set_lead(i))
-			_team_buttons.add_child(b)
-	_team_label.text = "\n".join(lines)
-	_team_panel.call_deferred("reset_size")
+	var me := multiplayer.get_unique_id()
+	_team_title.text = "Tu equipo"
+	if not Game.roster.has(me):
+		return
+	var info: Dictionary = Game.roster[me]
+	var team: Array = info.get("team", [])
+	if (info.get("keys", []) as Array).has("pokedex") or int(info.get("balls", 0)) > 0:
+		_team_title.text += "   ·   Poké Balls: %d" % int(info.get("balls", 0))
+	if bool(info.get("badge", false)):
+		_team_title.text += "   ·   Medalla Lignito"
+	if team.is_empty():
+		_team_title.text = "Aún no tienes Pokémon"
+	for i in team.size():
+		_team_grid.add_child(_team_card(i, team[i]))
+
+
+func _team_text(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+## Una ficha por Pokemon: nombre y boton, tipos, barra de PS y, mas apagado, el resto.
+func _team_card(i: int, md: Dictionary) -> Control:
+	var sp := str(md["species"])
+	var data: Dictionary = BattleData.SPECIES.get(sp, {})
+	var shown := str(md.get("nick", ""))
+	if shown == "":
+		shown = str(data.get("name", sp))
+	var full := WorldSave.max_hp(md)
+	var hp := int(md.get("hp", full))
+
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	var style := BattleUi.flat(Color(0.16, 0.21, 0.42) if i == 0 else Color(0.12, 0.15, 0.29),
+		Color(0.91, 0.72, 0.34) if i == 0 else Color(0.38, 0.45, 0.70), 3 if i == 0 else 2, 10)
+	style.set_content_margin_all(8)
+	card.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_theme_constant_override("separation", 2)
+	card.add_child(box)
+
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_PASS
+	var name_label := _team_text("%s  Nv. %d" % [shown, int(md["level"])], 22, Color(1.0, 0.84, 0.42))
+	top.add_child(name_label)
+	var types := HBoxContainer.new()
+	types.mouse_filter = Control.MOUSE_FILTER_PASS
+	types.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	types.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(types)
+	if i == 0:
+		top.add_child(_team_text("Primero", 17, Color(1.0, 0.84, 0.42)))
+	else:
+		var b := Button.new()
+		b.text = "Al frente"
+		PixelUi.style_button(b, 17)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.pressed.connect(func(): Game.request_set_lead(i))
+		top.add_child(b)
+	box.add_child(top)
+
+	for t in data.get("types", []):
+		types.add_child(BattleUi.pill(BattleUi.type_name(str(t)), BattleUi.type_color(str(t)), 14))
+	var status := str(md.get("status", "")).to_upper()
+	if hp <= 0:
+		status = "DEBILITADO"
+	if status != "":
+		types.add_child(BattleUi.pill(status, Color(0.72, 0.24, 0.24), 14))
+
+	var hp_row := HBoxContainer.new()
+	hp_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = full
+	bar.value = hp
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	var fill := Color(0.35, 0.82, 0.42) if hp * 2 > full else (Color(0.95, 0.76, 0.25) if hp * 5 > full else Color(0.92, 0.32, 0.30))
+	bar.add_theme_stylebox_override("background", BattleUi.flat(Color(0.03, 0.04, 0.09), Color(0, 0, 0, 0), 0, 6))
+	bar.add_theme_stylebox_override("fill", BattleUi.flat(fill, Color(0, 0, 0, 0), 0, 6))
+	hp_row.add_child(bar)
+	hp_row.add_child(_team_text("PS %d/%d" % [hp, full], 18, Color.WHITE))
+	box.add_child(hp_row)
+
+	box.add_child(HSeparator.new())
+	var extra := "Amistad: %d" % WorldSave.friendship(md)
+	if str(md.get("item", "")) != "":
+		extra += "     Lleva: %s" % ItemData.item_name(str(md["item"]))
+	box.add_child(_team_text(extra, 16, Color(0.80, 0.85, 0.95)))
+	var ab := BattleData.ability_of(sp, int(md.get("ab", 0)))
+	if ab != "":
+		box.add_child(_team_text(BattleData.ability_name(ab), 16, Color(0.55, 0.85, 0.95)))
+		var desc := _team_text(str(DexData.ABILITIES[ab]["desc"]), 14, Color(0.62, 0.67, 0.80))
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size = Vector2(100, 0)
+		box.add_child(desc)
+	return card
 
 
 func _sync_roster() -> void:
@@ -483,6 +587,7 @@ func _sync_roster() -> void:
 				(_views[id] as PlayerView).set_body(nb)
 	if _team_panel.visible:
 		_refresh_team()
+	_dex_btn.visible = Game.roster.has(my_id) and ((Game.roster[my_id] as Dictionary).get("keys", []) as Array).has("pokedex")
 	# Si aun no elegi mi aspecto, se muestra el selector (una sola vez por mundo).
 	if Game.roster.has(my_id) and int((Game.roster[my_id] as Dictionary).get("body", -1)) < 0 and not _picker.visible and not _picked:
 		_picker.setup(int((Game.roster[my_id] as Dictionary).get("slot", 0)))
@@ -1091,6 +1196,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -> void:
+	_team_panel.visible = false
 	if is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible or is_instance_valid(_starter_picker):
 		return
 	_touch.reset()
@@ -1116,6 +1222,7 @@ func _on_dialog_closed() -> void:
 
 ## Un dialogo de la escena. Al cerrarlo se confirma al servidor; si el texto no tiene paginas se confirma en el acto.
 func _on_scene_say(seq: int, speaker: String, text: String) -> void:
+	_team_panel.visible = false
 	if is_instance_valid(_battle_view) or (seq == _scene_seq and _dialog.is_open()):
 		return                     # el servidor lo repetira si todavia no se pudo mostrar
 	if seq == _acked_seq:
