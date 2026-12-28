@@ -25,6 +25,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Descomprimir juego.zip
+        shell: bash
+        run: |
+          if [ -f juego.zip ]; then
+            rm -rf /tmp/juego /tmp/sprites
+            mkdir -p /tmp/juego /tmp/sprites
+            unzip -q juego.zip -d /tmp/juego
+            if [ -d assets/pokemon ]; then cp -r assets/pokemon/. /tmp/sprites/; fi
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+            cp -r /tmp/juego/. .
+            mkdir -p assets/pokemon
+            cp -r /tmp/sprites/. assets/pokemon/
+          fi
+
       - name: Comprobar archivos del proyecto
         run: |
           ls -la
@@ -76,6 +90,89 @@ jobs:
 
       - name: Importar proyecto
         run: godot --headless --verbose --path . --import || true
+
+      - name: Comprobar que todos los scripts compilan
+        # Un error de sintaxis (como el de save_store.gd en v0.5) rompe el juego en el movil sin avisar.
+        # Este paso detiene la compilacion del APK si algun script del juego no compila.
+        run: |
+          godot --headless --path . --quit-after 90 > /tmp/arranque.txt 2>&1 || true
+          cat /tmp/arranque.txt
+          if grep -E "Parse Error|Compile Error|Failed to load script" /tmp/arranque.txt; then
+            echo "HAY SCRIPTS QUE NO COMPILAN"; exit 1
+          fi
+
+      - name: Pruebas del motor de combate
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_battle.gd
+
+      - name: Prueba de todos los ataques
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_moves.gd
+
+      - name: Pruebas de mecanicas de combate
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_mechanics.gd
+      - name: Pruebas de entrenadores
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_trainers.gd
+
+      - name: Pruebas de habilidades
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_abilities.gd
+
+      - name: Pruebas de MT
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_tm.gd
+
+      - name: Prueba de los datos de Pokémon (tipos, ataques, estadísticas)
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_dex.gd
+
+      - name: Prueba de la historia (guion, mapas, pasos y encuentros)
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_story.gd
+
+      - name: Prueba de la pantalla de combate
+        continue-on-error: true
+        run: godot --headless --path . res://tests/test_battle_view.tscn
+
+      - name: Prueba del arte y del mapa del mundo
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_world_art.gd
+
+      - name: Prueba del guardado y exportacion de mundos
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_save.gd
+
+      - name: Prueba de encuentros
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_enc.gd
+
+      - name: Prueba del reloj
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_clock.gd
+
+      - name: Prueba de experiencia y captura
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_xp.gd
+
+      - name: Prueba del servidor con el juego real (puertas, NPC, carteles)
+        continue-on-error: true
+        run: godot --headless --path . res://tests/test_game_sim.tscn
+
+      - name: Prueba de evoluciones por amistad y piedra
+        continue-on-error: true
+        run: godot --headless --path . -s tests/test_evo.gd
+
+      - name: Pruebas de duelos
+        continue-on-error: true
+        run: |
+          godot --headless --path . -s tests/test_duel_engine.gd
+          godot --headless --path . res://tests/test_duel.tscn
+
+      - name: Prueba del intercambio
+        continue-on-error: true
+        run: godot --headless --path . res://tests/test_trade.tscn
 
       - name: Exportar APK (varias variantes hasta que una funcione)
         run: |
@@ -138,6 +235,20 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Descomprimir juego.zip
+        shell: bash
+        run: |
+          if [ -f juego.zip ]; then
+            rm -rf /tmp/juego /tmp/sprites
+            mkdir -p /tmp/juego /tmp/sprites
+            unzip -q juego.zip -d /tmp/juego
+            if [ -d assets/pokemon ]; then cp -r assets/pokemon/. /tmp/sprites/; fi
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+            cp -r /tmp/juego/. .
+            mkdir -p assets/pokemon
+            cp -r /tmp/sprites/. assets/pokemon/
+          fi
 
       - uses: actions/setup-java@v4
         with:
