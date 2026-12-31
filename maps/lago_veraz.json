@@ -26,7 +26,37 @@
   {
    "name": "encuentros",
    "type": "string",
-   "value": "bidoof:2-4:50,starly:2-4:50"
+   "value": "starly:2-2:20,bidoof:2-2:20,starly:3-3:20,bidoof:3-3:20,starly:4-4:10,bidoof:4-4:10"
+  },
+  {
+   "name": "encuentros_tarde",
+   "type": "string",
+   "value": "starly:2-2:20,bidoof:2-2:20,starly:3-3:20,bidoof:3-3:20,starly:4-4:10,bidoof:4-4:10"
+  },
+  {
+   "name": "encuentros_noche",
+   "type": "string",
+   "value": "starly:2-2:20,bidoof:2-2:20,bidoof:3-3:30,starly:3-3:10,starly:4-4:10,bidoof:4-4:10"
+  },
+  {
+   "name": "encuentros_surf",
+   "type": "string",
+   "value": "psyduck:20-30:90,golduck:20-40:10"
+  },
+  {
+   "name": "encuentros_cana",
+   "type": "string",
+   "value": "magikarp:4-6:60,magikarp:3-7:30,magikarp:5-10:9,magikarp:5-15:1"
+  },
+  {
+   "name": "encuentros_cana_buena",
+   "type": "string",
+   "value": "magikarp:15-20:40,goldeen:15-20:40,magikarp:10-25:15,seaking:25-35:5"
+  },
+  {
+   "name": "encuentros_supercana",
+   "type": "string",
+   "value": "gyarados:30-40:40,seaking:30-40:40,gyarados:40-55:15,seaking:40-55:5"
   }
  ],
  "tilesets": [
@@ -35,10 +65,10 @@
    "name": "leyenda",
    "image": "leyenda.png",
    "imagewidth": 256,
-   "imageheight": 128,
+   "imageheight": 160,
    "tilewidth": 32,
    "tileheight": 32,
-   "tilecount": 29,
+   "tilecount": 38,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -359,6 +389,105 @@
        "name": "char",
        "type": "string",
        "value": "O"
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "type": "Centro Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "A"
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "type": "Tienda Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "N"
+      }
+     ]
+    },
+    {
+     "id": 31,
+     "type": "Gimnasio de planta 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "V"
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "type": "Central eolica 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "R"
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "type": "Edificio Galaxia 6x5 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "U"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "type": "Molino de viento 3x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "J"
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "type": "Floristeria 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "p"
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "type": "Arbol de miel 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "h"
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "type": "Estatua 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "s"
       }
      ]
     }
@@ -1471,7 +1600,7 @@
       {
        "name": "sprite",
        "type": "string",
-       "value": "old_m"
+       "value": "fisher"
       },
       {
        "name": "mira",

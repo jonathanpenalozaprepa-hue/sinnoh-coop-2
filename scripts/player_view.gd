@@ -10,9 +10,10 @@ const FRAME_H := 24
 const WALK_MS := 140
 const FEET_ROWS := 7               # filas de la hierba que tapa los pies
 ## Claves de los personajes no jugadores (hoja res://assets/char_<clave>.png).
-const NPC_KEYS := ["kid_m", "kid_f", "old_m", "old_f", "man", "woman", "worker", "assistant", "prof", "rival_m", "rival_f"]
+const NPC_KEYS := ["kid_m", "kid_f", "old_m", "old_f", "man", "woman", "worker", "assistant", "prof", "rival_m", "rival_f", "vera", "cintia", "nurse",
+	"youngster", "lass", "schoolkid", "schoolkid_f", "preschooler", "ace_m", "ace_f", "lady", "gentleman", "hiker", "fisher", "fisher_f", "bug_catcher", "camper", "picnicker", "swimmer_m", "swimmer_f", "cyclist", "roughneck", "scientist", "officer", "black_belt", "worker_f", "chef", "waiter", "hex_maniac", "channeler", "psychic", "veteran", "veteran_f", "bird_keeper", "painter", "musician", "grunt_m", "grunt_f", "commander_venus", "commander_ceres", "clown", "pokemaniac", "cosplayer"]
 ## Elementos de escena que no son personas: se dibujan con codigo (no hay hoja PNG).
-const PROP_KEYS := ["bird", "case", "pc", "ball", "rock"]
+const PROP_KEYS := ["bird", "case", "pc", "ball", "rock", "arbolito"]
 ## Cuerpos elegibles de los protagonistas: 0 = chico, 1 = chica.
 const BODIES := ["m", "f"]
 const WALK_CYCLE := [1, 0, 2, 0]   # columnas de la hoja: 0 quieto, 1 paso A, 2 paso B
@@ -32,6 +33,7 @@ var _target := Vector2.ZERO
 var _facing := Vector2i.DOWN
 var _moving := false
 var _has_state := false
+var _riding := false
 
 
 static func color_for(index: int) -> Color:
@@ -70,7 +72,7 @@ func setup_npc(label: String, sprite_key: String) -> void:
 	peer_id = 0
 	label_text = label
 	is_local = false
-	if PROP_KEYS.has(sprite_key):
+	if PROP_KEYS.has(sprite_key) or sprite_key.begins_with("life:"):
 		_prop = sprite_key
 		_tex = null
 	else:
@@ -90,6 +92,29 @@ func teleport(pos: Vector2) -> void:
 func set_facing(f: Vector2i) -> void:
 	_facing = f
 	queue_redraw()
+
+
+func set_riding(on: bool) -> void:
+	if on != _riding:
+		_riding = on
+		queue_redraw()
+
+
+## Bicicleta dibujada a codigo: de lado, dos ruedas; de frente o de espaldas, una.
+func _draw_bike(ts: float) -> void:
+	var tyre := Color(0.10, 0.10, 0.14)
+	var frame := Color(0.85, 0.22, 0.20)
+	var y := ts - 7.0
+	if _facing.x != 0:
+		var front := 27.0 if _facing.x > 0 else 5.0
+		for x in [5.0, 27.0]:
+			draw_arc(Vector2(x, y), 6.0, 0.0, TAU, 20, tyre, 2.5)
+		draw_polyline(PackedVector2Array([Vector2(5.0, y), Vector2(14.0, y - 8.0), Vector2(27.0, y), Vector2(16.0, y), Vector2(5.0, y)]), frame, 2.0)
+		draw_line(Vector2(front, y), Vector2(front, y - 13.0), frame, 2.0)
+		draw_line(Vector2(front - 3.0, y - 13.0), Vector2(front + 3.0, y - 13.0), tyre, 2.0)
+	else:
+		draw_rect(Rect2(14.0, y - 7.0, 4.0, 13.0), tyre)
+		draw_line(Vector2(8.0, y - 8.0), Vector2(24.0, y - 8.0), frame, 2.5)
 
 
 func apply_state(pos: Vector2, facing: Vector2i, moving: bool) -> void:
@@ -147,6 +172,15 @@ func _draw() -> void:
 	if _prop == "rock":
 		draw_texture_rect_region(TileArt.texture(), Rect2(0.0, 0.0, ts, ts), TileArt.region("cave_boulder"))
 		return
+	if _prop.begins_with("life:"):
+		LifeArt.draw_prop(self, _prop.substr(5), ts)
+		return
+	if _prop == "arbolito":
+		draw_rect(Rect2(ts * 0.42, ts * 0.65, ts * 0.16, ts * 0.3), Color("6a4a30"))
+		for c in [[0.5, 0.3, 0.3], [0.3, 0.52, 0.26], [0.7, 0.52, 0.26]]:
+			draw_circle(Vector2(c[0], c[1]) * ts, c[2] * ts, Color("2f6b3a"))
+			draw_circle(Vector2(c[0] - 0.05, c[1] - 0.07) * ts, c[2] * ts * 0.55, Color("4f9a52"))
+		return
 	if _prop == "ball":
 		_draw_item(ts)
 		return
@@ -155,8 +189,12 @@ func _draw() -> void:
 		if _moving:
 			col = int(WALK_CYCLE[int(ms / WALK_MS) % WALK_CYCLE.size()])
 		var src := Rect2(col * FRAME_W, _row_for(_facing) * FRAME_H, FRAME_W, FRAME_H)
-		var dst := Rect2(0.0, ts - FRAME_H * SCALE, FRAME_W * SCALE, FRAME_H * SCALE)
+		var dst := Rect2(0.0, ts - FRAME_H * SCALE - (6.0 if _riding else 0.0), FRAME_W * SCALE, FRAME_H * SCALE)
+		if _riding and _facing.y < 0:
+			_draw_bike(ts)
 		draw_texture_rect_region(_tex, dst, src)
+		if _riding and _facing.y >= 0:
+			_draw_bike(ts)
 		_draw_grass_feet(ts, ms)
 	else:
 		draw_rect(Rect2(6, 6, 20, 20), body_color)

@@ -29,6 +29,8 @@ func _on_session_started(_is_host: bool) -> void:
 	_menu = null
 	_world = World.new()
 	add_child(_world)
+	if Moderator.wanted:                  # MODERADOR
+		_world.add_child(Moderator.new())  # MODERADOR
 
 
 func _on_session_failed(reason: String) -> void:

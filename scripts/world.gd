@@ -11,6 +11,12 @@ var _status: Label
 var _status_panel: PanelContainer
 var _hud_root: Control
 var _battle_view: BattleView
+var _intro := false                 # un entrenador o un salvaje se esta presentando
+var _intro_talk := false            # el dialogo abierto es el del entrenador
+var _intro_npc := -1
+var _intro_tween: Tween = null
+var _intro_bubble: AlertBubble = null
+var _transition_layer: CanvasLayer = null
 var _last_dir := Vector2i.ZERO
 var _sent_for_id := -1
 var _reconnect_layer: Control
@@ -25,9 +31,14 @@ var _map_idx := -1
 var _map_view: MapView = null
 var _butterflies: Butterflies = null
 var _running := false               # zapatillas para correr
-const KEY_USES := {"old_rod": "Usar Caña Vieja", "mapa": "Ver Mapa", "diario": "Leer Diario", "poketch": "Mirar Pokétch",
-	"memo": "Pokétch: Bloc de notas", "estuche": "Mirar Estuche de accesorios"}
+const KEY_USES := {"bicycle": "Montar o bajar", "vs_seeker": "Usar Vs. Buscador", "huevo": "Mirar el Huevo", "old_rod": "Usar Caña Vieja", "good_rod": "Usar Caña Buena", "super_rod": "Usar Supercaña", "mapa": "Ver Mapa", "diario": "Leer Diario", "poketch": "Mirar Pokétch",
+	"memo": "Pokétch: Bloc de notas", "estuche": "Mirar Estuche de accesorios",
+	"explorer_kit": "Usar Equipo Explorador"}
 var _box := 0                      # caja del PC que se esta viendo
+var _menu_panel: Control = null
+var _vera: PlayerView = null        # acompañante del Bosque Vetusto (solo dibujo)
+var _vera_at := Vector2i.ZERO
+var _vera_lead := Vector2i.ZERO
 var _item_views: Array = []         # [vista, id] de los objetos a la vista del mapa
 var _npc_views: Array = []          # PlayerView de los NPC del mapa actual (mismo orden que MapDef.npcs)
 var _view_map: Dictionary = {}      # peer_id -> indice del mapa donde esta
@@ -41,6 +52,9 @@ var _view_body: Dictionary = {}     # peer_id -> aspecto que se esta mostrando
 var _scene_seq := -1                # dialogo de escena abierto (se confirma al servidor al cerrarlo); -1 = ninguno
 var _acked_seq := -1              # ultimo dialogo de escena ya cerrado
 var _starter_picker: StarterPicker = null
+var _leave_confirm: ColorRect
+var _summary: SummaryView            # ficha de datos de un Pokemon
+var _caught_queue: Array = []        # recien atrapados pendientes de decidir
 var _objective_panel: PanelContainer
 var _objective_label: Label
 var _objective_shown := ""
@@ -59,10 +73,24 @@ var _unfollow_btn: Button
 var _sheet: Control                  # tienda, mochila o Pokedex
 var _sheet_kind := ""
 var _sheet_item := ""
+var _shop_sell := false
+var _shop_qty := 1
+var _shop_scroll := 0
+var _shop_list: ScrollContainer = null
+var _pocket := 0                   # bolsillo abierto de la mochila
+var _guide: Guide
+var _waiting_map := ""
+var _a_btn: Button
+var _team_modal: Control           # datos, apodo o confirmacion de liberar
+var _pc_sel: Array = []            # ["team" o "box", posicion] elegido en el PC
+var _dex_sel := ""                 # especie abierta en la Pokedex
+var _dex_zone := false             # la Pokedex muestra la zona en vez de los datos
 var _trade_layer: Control            # pantalla de intercambio
 
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false    # el boton Atras pregunta antes de salir
+	tree_exiting.connect(func(): get_tree().quit_on_go_back = true)
 	# Capas (z_index): mapa 0 < jugadores 1 < copas de los arboles 2 < mariposas 3
 	# El mapa se crea en _enter_map en cuanto el servidor dice en que mapa estoy.
 	_players_root = Node2D.new()
@@ -84,6 +112,8 @@ func _ready() -> void:
 	Game.roster_changed.connect(_sync_roster)
 	Game.snapshot_received.connect(_on_snapshot)
 	Game.battle_started.connect(_on_battle_started)
+	Game.encounter_intro.connect(_on_encounter_intro)
+	Game.intro_cancelled.connect(_end_intro)
 	Game.battle_updated.connect(_on_battle_updated)
 	Game.battle_aborted.connect(_on_battle_aborted)
 	Game.saved.connect(_on_saved)
@@ -104,8 +134,11 @@ func _ready() -> void:
 	Game.notice.connect(_show_toast)
 	Game.shop_open.connect(func(): _open_sheet("tienda"))
 	Game.pc_open.connect(func(): _open_sheet("pc"))
+	Game.mon_caught.connect(func(cid: String): _caught_queue.append(cid))
 	Game.roster_changed.connect(_refresh_sheet)
 	Game.roster_changed.connect(_build_items)
+	Game.life_changed.connect(_build_items)
+	Game.menu_received.connect(_on_menu)
 	Net.reconnecting.connect(_on_reconnecting)
 	Net.reconnected.connect(_on_reconnected)
 	_sync_roster()
@@ -163,7 +196,7 @@ func _build_hud() -> void:
 	leave_btn.offset_right = -16
 	leave_btn.offset_top = 16
 	leave_btn.offset_bottom = 72
-	leave_btn.pressed.connect(func(): Net.leave(""))
+	leave_btn.pressed.connect(_ask_leave)
 	root.add_child(leave_btn)
 
 	var team_btn := Button.new()
@@ -193,6 +226,17 @@ func _build_hud() -> void:
 			_dex_btn = extra
 			extra.visible = false       # aparece cuando Serbal la entrega
 		offset += 68
+
+	var music_btn := Button.new()
+	music_btn.text = "Música"
+	PixelUi.style_button(music_btn, 22)
+	music_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	music_btn.offset_left = -260
+	music_btn.offset_right = -16
+	music_btn.offset_top = 492
+	music_btn.offset_bottom = 548
+	music_btn.pressed.connect(func(): Sfx.music.toggle())
+	root.add_child(music_btn)
 
 	if Net.is_host:
 		var save_btn := Button.new()
@@ -261,6 +305,14 @@ func _build_hud() -> void:
 		_touch.visible = not _team_panel.visible
 		_touch.set_process_input(not _team_panel.visible))
 
+	_summary = SummaryView.new()
+	_summary.visible = false
+	root.add_child(_summary)
+	_summary.closed.connect(func():
+		_touch.reset()
+		_touch.visible = not _team_panel.visible
+		_touch.set_process_input(not _team_panel.visible))
+
 	_toast = Label.new()
 	_toast.add_theme_font_size_override("font_size", 22)
 	_toast.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
@@ -286,6 +338,24 @@ func _build_hud() -> void:
 	a_btn.offset_bottom = -56
 	a_btn.pressed.connect(_on_a_pressed)
 	root.add_child(a_btn)
+	_a_btn = a_btn
+	_guide = Guide.new()
+	_guide.world = self
+	root.add_child(_guide)
+	root.move_child(_guide, 0)
+	var help_btn := Button.new()
+	help_btn.text = "Ayuda"
+	PixelUi.style_button(help_btn, 20)
+	help_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	help_btn.offset_left = -60
+	help_btn.offset_right = 60
+	help_btn.offset_top = 8
+	help_btn.offset_bottom = 52
+	help_btn.pressed.connect(func():
+		if not is_instance_valid(_team_modal):
+			Guide.open_help(self))
+	root.add_child(help_btn)
+	Game.partner_waits.connect(_on_partner_waits)
 
 	var run_btn := Button.new()
 	run_btn.text = "Correr"
@@ -445,6 +515,10 @@ func _show_toast(text: String) -> void:
 	tw.tween_property(_toast, "modulate:a", 0.0, 0.6)
 
 
+func _my_info() -> Dictionary:
+	return Game.roster.get(multiplayer.get_unique_id(), {})
+
+
 func _toggle_team() -> void:
 	_team_panel.visible = not _team_panel.visible
 	Sfx.play("open" if _team_panel.visible else "close")
@@ -466,7 +540,7 @@ func _refresh_team() -> void:
 	if (info.get("keys", []) as Array).has("pokedex") or int(info.get("balls", 0)) > 0:
 		_team_title.text += "   ·   Poké Balls: %d" % int(info.get("balls", 0))
 	if bool(info.get("badge", false)):
-		_team_title.text += "   ·   Medalla Lignito"
+		_team_title.text += "   ·   " + GameScreens.medals(info)
 	if team.is_empty():
 		_team_title.text = "Aún no tienes Pokémon"
 	for i in team.size():
@@ -513,15 +587,11 @@ func _team_card(i: int, md: Dictionary) -> Control:
 	types.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	types.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(types)
-	if i == 0:
-		top.add_child(_team_text("Primero", 17, Color(1.0, 0.84, 0.42)))
-	else:
-		var b := Button.new()
-		b.text = "Al frente"
-		PixelUi.style_button(b, 17)
-		b.mouse_filter = Control.MOUSE_FILTER_PASS
-		b.pressed.connect(func(): Game.request_set_lead(i))
-		top.add_child(b)
+	var count: int = (_my_info().get("team", []) as Array).size()
+	for step in [[-1, "▲"], [1, "▼"]]:
+		var other: int = i + int(step[0])
+		var b := TeamUi.button(top, step[1], func(): Game.request_team("order", [i, other]), Vector2(44, 40))
+		b.disabled = other < 0 or other >= count
 	box.add_child(top)
 
 	for t in data.get("types", []):
@@ -551,9 +621,22 @@ func _team_card(i: int, md: Dictionary) -> Control:
 
 	box.add_child(HSeparator.new())
 	var extra := "Amistad: %d" % WorldSave.friendship(md)
+	if Accessories.LIST.has(str(md.get("acc", ""))):
+		extra += "     Luce: %s" % Accessories.LIST[str(md["acc"])][0]
 	if str(md.get("item", "")) != "":
 		extra += "     Lleva: %s" % ItemData.item_name(str(md["item"]))
-	box.add_child(_team_text(extra, 16, Color(0.80, 0.85, 0.95)))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var info_label := _team_text(extra, 16, Color(0.80, 0.85, 0.95))
+	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info_label)
+	var see := Button.new()
+	see.text = "Ver datos"
+	PixelUi.style_button(see, 17)
+	see.mouse_filter = Control.MOUSE_FILTER_PASS
+	see.pressed.connect(_open_summary.bind("team", i))
+	row.add_child(see)
+	box.add_child(row)
 	var ab := BattleData.ability_of(sp, int(md.get("ab", 0)))
 	if ab != "":
 		box.add_child(_team_text(BattleData.ability_name(ab), 16, Color(0.55, 0.85, 0.95)))
@@ -562,6 +645,67 @@ func _team_card(i: int, md: Dictionary) -> Control:
 		desc.custom_minimum_size = Vector2(100, 0)
 		box.add_child(desc)
 	return card
+
+
+## Abre la ficha de datos. `where`: "team" o el numero de caja del PC como texto.
+func _open_summary(where: String, index: int) -> void:
+	var me := multiplayer.get_unique_id()
+	if not Game.roster.has(me):
+		return
+	var source := func() -> Array:
+		var info: Dictionary = Game.roster.get(me, {})
+		if where == "team":
+			return info.get("team", [])
+		var boxes: Array = info.get("boxes", [])
+		return boxes[int(where)] if int(where) < boxes.size() else []
+	_touch.reset()
+	_touch.visible = false
+	_touch.set_process_input(false)
+	Sfx.play("open")
+	_summary.where = where
+	_summary.open(source, index, int((Game.roster[me] as Dictionary).get("tid", -1)))
+
+
+## Ficha del recien atrapado, con la decision PC o equipo.
+func _show_caught_mon(cid: String) -> void:
+	var info := _my_info()
+	var team: Array = info.get("team", [])
+	var all: Array = team.duplicate()
+	for box in info.get("boxes", []):
+		all.append_array(box)
+	var found := all.filter(func(m): return str((m as Dictionary).get("cid", "")) == cid)
+	if found.is_empty():
+		return      # el reparto aun no llega
+	var mon: Dictionary = found[0]
+	_close_menu()
+	_close_sheet()
+	_team_panel.visible = false
+	_touch.reset()
+	Sfx.play("open")
+	_summary.where = "caught"
+	_summary.open(func() -> Array: return [mon], 0, int(info.get("tid", -1)))
+	_summary.choices = [["Mandar al PC", _decide_caught.bind(cid, true, -1)], ["Meter al equipo", _ask_team.bind(cid)]]
+	_summary.refresh()
+
+
+func _ask_team(cid: String) -> void:
+	var team: Array = _my_info().get("team", [])
+	if team.size() < WorldSave.MAX_TEAM or team.any(func(m): return str((m as Dictionary).get("cid", "")) == cid):
+		_decide_caught(cid, false, -1)
+		return
+	var list: Array = []
+	for i in team.size():
+		list.append(["Sacar a %s (Nv. %d)" % [GameScreens._name_of(team[i]), int(team[i]["level"])], _decide_caught.bind(cid, false, i)])
+	list.append(["Volver", func():
+		_summary.close()])
+	_summary.choices = list
+	_summary.refresh()
+
+
+func _decide_caught(cid: String, to_pc: bool, out: int) -> void:
+	_caught_queue.erase(cid)
+	_summary.close()
+	Game.request_team("caught", [cid, to_pc, out])
 
 
 func _sync_roster() -> void:
@@ -587,6 +731,10 @@ func _sync_roster() -> void:
 				(_views[id] as PlayerView).set_body(nb)
 	if _team_panel.visible:
 		_refresh_team()
+	if _summary != null and _summary.visible:
+		_summary.refresh()
+	if _objective_label != null:
+		_update_objective()     # el objetivo depende del progreso de cada uno
 	_dex_btn.visible = Game.roster.has(my_id) and ((Game.roster[my_id] as Dictionary).get("keys", []) as Array).has("pokedex")
 	# Si aun no elegi mi aspecto, se muestra el selector (una sola vez por mundo).
 	if Game.roster.has(my_id) and int((Game.roster[my_id] as Dictionary).get("body", -1)) < 0 and not _picker.visible and not _picked:
@@ -614,7 +762,39 @@ func _on_snapshot(snap: Dictionary) -> void:
 			v.map = MapData.get_map(MapData.id_at(idx))
 			v.teleport(Vector2(d[0], d[1]))
 		v.visible = idx == _map_idx
+		v.set_riding(d.size() > 6 and bool(d[6]))
 		v.apply_state(Vector2(d[0], d[1]), Vector2i(int(d[2]), int(d[3])), bool(d[4]))
+	_update_vera(snap)
+
+
+## Vera sigue al anfitrion: ocupa la casilla que el acaba de dejar.
+func _update_vera(snap: Dictionary) -> void:
+	var lead: Array = []
+	for id in snap:
+		if Game.roster.has(id) and int((Game.roster[id] as Dictionary).get("slot", -1)) == 0:
+			lead = snap[id]
+	var on: bool = Game.story_step == StoryData.IN_FOREST and _map != null and _map.id == "bosque_vetusto" \
+		and not lead.is_empty() and int(lead[5]) == _map_idx
+	if not on:
+		if is_instance_valid(_vera):
+			_vera.queue_free()
+		_vera = null
+		return
+	var tile := Vector2i((Vector2(lead[0], lead[1]) / MapData.TILE).round())
+	if not is_instance_valid(_vera):
+		_vera = PlayerView.new()
+		_vera.setup_npc("Vera", "vera")
+		_vera.map = _map
+		_players_root.add_child(_vera)
+		_vera_lead = tile
+		_vera_at = tile + Vector2i.DOWN
+	var moved := tile != _vera_lead
+	if moved:
+		_vera_at = _vera_lead
+		_vera_lead = tile
+	var dir := tile - _vera_at
+	var facing := Vector2i(signi(dir.x), 0) if absi(dir.x) > absi(dir.y) else Vector2i(0, signi(dir.y))
+	_vera.apply_state(Vector2(_vera_at * MapData.TILE), facing, bool(lead[4]))
 
 
 ## Cada jugador ve solo su mapa: aqui se cambia el dibujo, los NPC y la decoracion.
@@ -644,6 +824,7 @@ func _enter_map(idx: int) -> void:
 			_players_root.remove_child(v)
 			(v as Node).queue_free()
 	_npc_views = []
+	_intro_npc = -1
 	for n in _map.npcs:
 		var nd: Dictionary = n
 		var tile: Vector2i = nd["tile"]
@@ -666,6 +847,22 @@ func _enter_map(idx: int) -> void:
 
 
 ## Objetos del suelo que yo aun no he recogido (los ocultos no se dibujan).
+func _on_menu(data: Dictionary) -> void:
+	_close_menu()
+	if data.is_empty() or is_instance_valid(_battle_view):
+		return
+	_close_sheet()
+	_team_panel.visible = false
+	_touch.reset()
+	_menu_panel = LifeUi.menu(_hud_root, data, _close_menu)
+
+
+func _close_menu() -> void:
+	if is_instance_valid(_menu_panel):
+		_menu_panel.queue_free()
+	_menu_panel = null
+
+
 func _build_items() -> void:
 	for v in _item_views:
 		if is_instance_valid(v):
@@ -682,11 +879,18 @@ func _build_items() -> void:
 			if not WorldSave.is_rock(_map.id, cell) or taken.has(WorldSave.rock_id(_map.id, cell)):
 				continue
 			var rock := PlayerView.new()
-			rock.setup_npc("", "rock")
+			rock.setup_npc("", "arbolito" if WorldSave.is_tree(_map.id, cell) else "rock")
 			rock.map = _map
 			_players_root.add_child(rock)
 			rock.apply_state(Vector2(cell * MapData.TILE), Vector2i.DOWN, false)
 			_item_views.append(rock)
+	for entry in LifeUi.props(_map.id):
+		var prop := PlayerView.new()
+		prop.setup_npc("", str(entry[0]))
+		prop.map = _map
+		_players_root.add_child(prop)
+		prop.apply_state(Vector2((entry[1] as Vector2i) * MapData.TILE), Vector2i.DOWN, false)
+		_item_views.append(prop)
 	for g in WorldItems.GROUND:
 		if str(g["map"]) != _map.id or bool(g["hidden"]) or taken.has(str(g["id"])):
 			continue
@@ -747,7 +951,10 @@ func _do_fade(hold: float, out: float) -> void:
 # ---------------------------------------------------------------- tienda, mochila y Pokedex
 
 func _open_sheet(kind: String) -> void:
-	if is_instance_valid(_battle_view) or _dialog.is_open() or Game.scene_active:
+	if kind == "pc" and not bool(Prefs.get_value("visto_pc", false)) and not is_instance_valid(_team_modal):
+		Guide.show_tip.call_deferred(self, "pc")
+	_close_menu()
+	if _intro or is_instance_valid(_battle_view) or _dialog.is_open() or Game.scene_active:
 		return
 	var same := is_instance_valid(_sheet) and _sheet_kind == kind
 	_close_sheet()
@@ -759,6 +966,11 @@ func _open_sheet(kind: String) -> void:
 	_touch.reset()
 	_sheet_kind = kind
 	_sheet_item = ""
+	_pc_sel = []
+	_shop_sell = false
+	_shop_qty = 1
+	_shop_scroll = 0
+	_shop_list = null
 	_sheet = PanelContainer.new()
 	_sheet.add_theme_stylebox_override("panel", PixelUi.box(Color.WHITE, 14.0))
 	_sheet.set_anchors_preset(Control.PRESET_CENTER)
@@ -769,6 +981,8 @@ func _open_sheet(kind: String) -> void:
 
 
 func _close_sheet() -> void:
+	if _summary != null:
+		_summary.close()
 	if is_instance_valid(_sheet):
 		_sheet.queue_free()
 	_sheet = null
@@ -792,6 +1006,9 @@ func _refresh_sheet() -> void:
 		c.queue_free()
 	var info: Dictionary = Game.roster[me]
 	var bag: Dictionary = info.get("bag", {})
+	if _sheet_kind in ["mochila", "pc", "pokedex", "tienda"]:
+		_build_screen(info)
+		return
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(470, 440)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -823,104 +1040,77 @@ func _refresh_sheet() -> void:
 			for i in moves.size():
 				_sheet_button(box, "Olvidar " + _move_text(str(moves[i])), Game.request_learn.bind(index, new_id, i))
 			_sheet_button(box, "No aprender %s" % str(new_move["name"]), Game.request_learn.bind(index, new_id, -1))
-		"pc":
-			var boxes: Array = info.get("boxes", [])
-			var stored: Array = boxes[_box] if _box < boxes.size() else []
-			var team: Array = info.get("team", [])
-			title.text = "PC · Caja %d de %d (%d/%d)" % [_box + 1, WorldSave.BOXES, stored.size(), WorldSave.BOX_SIZE]
-			_sheet_button(box, "Caja anterior", _change_box.bind(-1))
-			_sheet_button(box, "Caja siguiente", _change_box.bind(1))
-			for i in team.size():
-				_sheet_button(box, "Dejar %s  Nv. %d" % [BattleData.species_name(str(team[i]["species"])), int(team[i]["level"])],
-					Game.request_pc.bind(true, i, _box))
-			for i in stored.size():
-				_sheet_button(box, "Sacar %s  Nv. %d" % [BattleData.species_name(str(stored[i]["species"])), int(stored[i]["level"])],
-					Game.request_pc.bind(false, _box, i))
+
+
+func _build_screen(info: Dictionary) -> void:
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	_sheet.add_child(root)
+	match _sheet_kind:
 		"tienda":
-			var badge := bool(info.get("badge", false))
-			var here := _map.id if _map != null else ""
-			title.text = "Tienda · Dinero %d" % int(info.get("money", 0))
-			for id in ItemData.shop_stock(here, badge):
-				var owned := int(info.get("balls", 0)) if id == "ball" else int(bag.get(id, 0))
-				_sheet_button(box, "%s  %d  (tienes %d)" % [ItemData.item_name(id), int(ItemData.ITEMS[id]["price"]), owned],
-					Game.request_buy.bind(id))
-			for id in bag:
-				var value := int(ItemData.info(str(id)).get("sell", 0))
-				if int(bag[id]) > 0 and value > 0:
-					_sheet_button(box, "Vender %s por %d  (tienes %d)" % [ItemData.item_name(str(id)), value, int(bag[id])],
-						Game.request_item.bind("sell", str(id), 0))
+			GameScreens.shop(self, info, root)
 		"mochila":
-			title.text = "Mochila · Dinero %d" % int(info.get("money", 0))
-			var team: Array = info.get("team", [])
-			if _sheet_item == "":
-				for id in bag:
-					if int(bag[id]) > 0:
-						_sheet_button(box, "%s x%d" % [ItemData.item_name(str(id)), int(bag[id])], _select_item.bind(str(id)))
-				for k in info.get("keys", []):
-					if str(k) == "golpe_roca":
-						_sheet_button(box, str(ItemData.item_name("hm06")), _select_item.bind("hm06"))
-					if KEY_USES.has(str(k)):
-						_sheet_button(box, str(KEY_USES[k]), _use_key.bind(str(k)))
-				for i in team.size():
-					var held := str((team[i] as Dictionary).get("item", ""))
-					if held != "":
-						_sheet_button(box, "Quitar %s a %s" % [ItemData.item_name(held), BattleData.species_name(str(team[i]["species"]))],
-							Game.request_item.bind("take", "", i))
-				var extra := Label.new()
-				var keys: PackedStringArray = []
-				for k in info.get("keys", []):
-					keys.append(str(ItemData.KEY_ITEMS.get(k, k)))
-				extra.text = "Poké Balls: %d\nObjetos clave: %s\nMedallas: %s" % [int(info.get("balls", 0)),
-					", ".join(keys) if not keys.is_empty() else "ninguno", "Lignito" if info.get("badge", false) else "ninguna"]
-				extra.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				extra.custom_minimum_size = Vector2(440, 0)
-				box.add_child(extra)
-			else:
-				title.text = "%s\n%s" % [ItemData.item_name(_sheet_item), str(ItemData.info(_sheet_item).get("desc", ""))]
-				title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				title.custom_minimum_size = Vector2(440, 0)
-				_sheet_button(box, "Atrás", _select_item.bind(""))
-				var d := ItemData.info(_sheet_item)
-				if d.has("repel") or d.has("escape"):
-					_sheet_button(box, "Usar", _field.bind(_sheet_item))
-				var machine := DexData.MACHINES.has(_sheet_item)
-				for i in team.size():
-					if machine:
-						if WorldSave.can_learn(team[i], _sheet_item):
-							var known := WorldSave.known_moves(team[i])
-							var who := BattleData.species_name(str(team[i]["species"]))
-							if known.size() < 4:
-								_sheet_button(box, "Enseñar a %s" % who, _teach.bind(i, -1))
-							else:
-								for f in known.size():
-									_sheet_button(box, "%s: olvidar %s" % [who, str(DexData.MOVES[known[f]]["name"])], _teach.bind(i, f))
-						continue
-					var name_text := BattleData.species_name(str(team[i]["species"]))
-					if d.has("ppup"):
-						var moves: Array = WorldSave.known_moves(team[i])
-						for f in moves.size():
-							_sheet_button(box, "%s: %s  PP %d" % [name_text, str(DexData.MOVES[moves[f]]["name"]),
-								WorldSave.max_pp(team[i], str(moves[f]))], _pp_up.bind(i, f))
-					var full := WorldSave.max_hp(team[i])
-					if ItemData.is_medicine(_sheet_item):
-						_sheet_button(box, "Usar en %s  PS %d/%d" % [name_text, int(team[i].get("hp", full)), full], _use_on.bind(i))
-					_sheet_button(box, "Dar a %s" % name_text, _give.bind(i))
+			GameScreens.bag(self, info, root)
+		"pc":
+			GameScreens.pc(self, info, root)
 		"pokedex":
-			var seen: Array = info.get("seen", [])
-			var caught: Array = info.get("caught", [])
-			if not (info.get("keys", []) as Array).has("pokedex"):
-				title.text = "Todavía no tienes la Pokédex"
-				return
-			title.text = "Pokédex · Vistos %d · Atrapados %d" % [seen.size(), caught.size()]
-			for sp in BattleData.species_ids():
-				if seen.has(sp) or caught.has(sp):
-					var row := Label.new()
-					var types: PackedStringArray = []
-					for t in BattleData.SPECIES[sp]["types"]:
-						types.append(BattleUi.type_name(str(t)))
-					row.text = "%03d %s · %s%s" % [int(BattleData.SPECIES[sp]["dex"]), BattleData.species_name(sp), "/".join(types),
-						" · atrapado" if caught.has(sp) else ""]
-					box.add_child(row)
+			GameScreens.pokedex(self, info, root)
+
+
+func _shop_refresh() -> void:
+	if is_instance_valid(_shop_list):
+		_shop_scroll = _shop_list.scroll_vertical
+	_refresh_sheet()
+
+
+func _shop_tab(sell: bool) -> void:
+	_shop_sell = sell
+	_sheet_item = ""
+	_shop_qty = 1
+	_shop_list = null
+	_shop_scroll = 0
+	_refresh_sheet()
+
+
+func _shop_select(id: String) -> void:
+	_sheet_item = id
+	_shop_qty = 1
+	_shop_refresh()
+
+
+func _shop_amount(value: int) -> void:
+	_shop_qty = maxi(1, value)
+	_shop_refresh()
+
+
+func _shop_confirm() -> void:
+	if _shop_sell:
+		Game.request_item("sell", _sheet_item, _shop_qty)
+	else:
+		Game.request_buy(_sheet_item, _shop_qty)
+	_shop_qty = 1
+	_shop_refresh()
+
+
+func _change_pocket(step: int) -> void:
+	_pocket = posmod(_pocket + step, GameScreens.POCKETS.size())
+	_sheet_item = ""
+	_refresh_sheet()
+
+
+func _pc_select(where: String, index: int) -> void:
+	_pc_sel = [where, index]
+	_refresh_sheet()
+
+
+func _dex_toggle_zone() -> void:
+	_dex_zone = not _dex_zone
+	_refresh_sheet()
+
+
+func _dex_select(sp: String) -> void:
+	_dex_sel = sp
+	_refresh_sheet()
 
 
 func _select_item(id: String) -> void:
@@ -961,8 +1151,36 @@ func _field(id: String) -> void:
 	Game.request_item("field", id, 0)
 
 
+func _open_town_map() -> void:
+	_close_menu()
+	var me := multiplayer.get_unique_id()
+	var map := LifeUi.TownMap.new()
+	map.here = LifeData.place_of(_map.id)
+	var goal := Guide.target(Game.story_step)
+	if not goal.is_empty():
+		map.goal = LifeData.place_of(str(goal[0]))
+	for id in _views:
+		if id != me:
+			map.partner = LifeData.place_of(MapData.id_at(int(_view_map.get(id, -1))))
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", PixelUi.box(Color.WHITE, 12.0))
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+	box.add_child(map)
+	var today := Label.new()
+	today.text = LifeUi.event_text()
+	today.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+	box.add_child(today)
+	_sheet_button(box, "Cerrar", _close_menu)
+	_hud_root.add_child(panel)
+	_menu_panel = panel
+
+
 func _use_key(key: String) -> void:
-	if key == "old_rod":
+	if key in ["old_rod", "good_rod", "super_rod", "bicycle", "vs_seeker", "huevo"]:
 		_field(key)
 		return
 	_close_sheet()
@@ -970,23 +1188,28 @@ func _use_key(key: String) -> void:
 	if key == "memo":
 		_open_memo()
 		return
+	if key == "explorer_kit":
+		Game.request_menu("ug:enter")
+		return
+	if key == "mapa":
+		_open_town_map()
+		return
+	if key == "poketch" or key == "estuche":
+		_close_menu()
+		_menu_panel = PoketchUi.App.new(self, key == "estuche")
+		_hud_root.add_child(_menu_panel)
+		return
 	var me := multiplayer.get_unique_id()
 	var info: Dictionary = Game.roster.get(me, {})
 	var lines: PackedStringArray = []
 	match key:
 		"mapa":
-			lines.append("Pueblo Brisa - Ruta 201 - Pueblo Arena\nPueblo Arena - Ruta 202 - Ciudad Jubileo\nCiudad Jubileo - Ruta 203 - Puerta Pirita - Ciudad Pirita")
+			lines.append("Pueblo Brisa - Ruta 201 - Pueblo Arena\nPueblo Arena - Ruta 202 - Ciudad Jubileo\nCiudad Jubileo - Ruta 203 - Puerta Pirita - Ciudad Pirita\nCiudad Jubileo - Ruta 204 - Pueblo Aromaflor\nPueblo Aromaflor - Ruta 205 - Bosque Vetusto - Ciudad Vetusta\nCiudad Jubileo - Ruta 218")
 			lines.append("Estás en: %s" % MapDef.fill_text(_map.display_name, _slot_names()))
 		"diario":
+			lines.append(LifeUi.event_text())
 			lines.append("Objetivo: %s" % StoryData.objective_for(Game.story_step))
-			lines.append("Pokémon atrapados: %d\nMedallas: %s" % [(info.get("caught", []) as Array).size(), "Lignito" if info.get("badge", false) else "ninguna"])
-		"estuche":
-			lines.append("Aquí se guardan los accesorios de tus Pokémon.\nTodavía no tienes ninguno.")
-		"poketch":
-			lines.append("%s\nPasos: %d" % [DayClock.label(Game.clock), int(info.get("steps", 0))])
-			for m in info.get("team", []):
-				var full := WorldSave.max_hp(m)
-				lines.append("%s: PS %d/%d" % [BattleData.species_name(str(m["species"])), int(m.get("hp", full)), full])
+			lines.append("Pokémon atrapados: %d\nMedallas: %s" % [(info.get("caught", []) as Array).size(), GameScreens.medals(info).trim_prefix("Medallas: ")])
 	_dialog_npc = -1
 	_dialog.open(str(ItemData.KEY_ITEMS[key]), "\n".join(lines))
 
@@ -1023,6 +1246,7 @@ func _move_text(id: String) -> String:
 
 func _change_box(step: int) -> void:
 	_box = posmod(_box + step, WorldSave.BOXES)
+	_pc_sel = []
 	_refresh_sheet()
 
 
@@ -1185,7 +1409,7 @@ func _on_a_pressed() -> void:
 		return
 	if _dialog.is_open():
 		_dialog.advance()
-	elif not Game.scene_active:
+	elif not Game.scene_active and not _intro:
 		Game.request_interact()
 
 
@@ -1207,6 +1431,10 @@ func _on_dialog(speaker: String, text: String, face: Vector2i, npc_index: int) -
 
 
 func _on_dialog_closed() -> void:
+	if _intro_talk:
+		_intro_talk = false
+		Game.notify_intro_done()      # el combate empieza cuando todos cierran el dialogo
+		return
 	if _dialog_npc >= 0 and _dialog_npc < _npc_views.size() and _map != null:
 		var nd: Dictionary = _map.npcs[_dialog_npc]
 		(_npc_views[_dialog_npc] as PlayerView).set_facing(nd["facing"])
@@ -1277,7 +1505,11 @@ func _on_scene_reset() -> void:
 func _on_gate_wait(waiting: bool) -> void:
 	_gate_panel.visible = waiting
 	if waiting:
-		_gate_label.text = "Esperando a %s…\nLos dos deben estar aquí para continuar." % _partner_name()
+		var where := ""
+		for id in _views:
+			if id != multiplayer.get_unique_id() and _view_map.has(id):
+				where = " (está en %s)" % MapData.get_map(MapData.id_at(int(_view_map[id]))).display_name
+		_gate_label.text = "Esperando a %s%s…\nLos dos deben estar aquí para continuar." % [_partner_name(), where]
 		_gate_panel.call_deferred("reset_size")
 	_update_objective()
 
@@ -1322,6 +1554,63 @@ func _close_starter_picker() -> void:
 	_update_objective()
 
 
+## Salir pide confirmacion, tambien con el boton Atras del telefono.
+func _ask_leave() -> void:
+	if is_instance_valid(_leave_confirm):
+		return
+	_touch.reset()
+	_leave_confirm = ColorRect.new()
+	_leave_confirm.color = Color(0, 0, 0, 0.6)
+	_leave_confirm.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_leave_confirm.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", BattleUi.flat(Color(0.05, 0.07, 0.15, 0.98), Color(0.91, 0.72, 0.34), 3, 10))
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 28)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	margin.add_child(box)
+	var note := "Se guardará la partida. Tu compañero quedará desconectado." if Net.is_host \
+		else "Tu avance queda guardado en el teléfono del anfitrión."
+	for line in [["¿Seguro que quieres salir?", 30], [note, 20]]:
+		var label := _team_text(str(line[0]), int(line[1]), Color(0.98, 0.93, 0.78))
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(label)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 32)
+	box.add_child(buttons)
+	for option in [["Seguir jugando", _close_leave], ["Sí, salir", func(): Net.leave("")]]:
+		var b := Button.new()
+		b.text = option[0]
+		b.custom_minimum_size = Vector2(240, 72)
+		PixelUi.style_button(b, 26)
+		b.pressed.connect(option[1])
+		buttons.add_child(b)
+	_hud_root.add_child(_leave_confirm)
+
+
+func _close_leave() -> void:
+	if is_instance_valid(_leave_confirm):
+		_leave_confirm.queue_free()
+	_leave_confirm = null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_instance_valid(_leave_confirm):
+			_close_leave()
+		elif _summary != null and _summary.visible:
+			_summary.close()
+		else:
+			_ask_leave()
+
+
 ## Objetivo actual en un cuadro abajo al centro; se oculta durante escenas, dialogos y combates.
 func _update_objective() -> void:
 	_update_status()
@@ -1361,6 +1650,7 @@ func _update_status() -> void:
 
 
 func _on_battle_started(info: Dictionary) -> void:
+	_close_menu()
 	if is_instance_valid(_battle_view):
 		if not bool(info.get("resume", false)):
 			return
@@ -1372,9 +1662,113 @@ func _on_battle_started(info: Dictionary) -> void:
 	_touch.reset()
 	_touch.set_process_input(false)
 	_battle_view = BattleView.new()
-	_battle_view.setup(info, Game.my_combatant)
+	var mine: Dictionary = Game.roster.get(multiplayer.get_unique_id(), {})
+	var data := info.duplicate()
+	data["caught"] = (mine.get("caught", []) as Array).duplicate()     # la Pokedex de este jugador
+	_battle_view.setup(data, Game.my_combatant)
 	_battle_view.finished.connect(_on_battle_finished)
 	_hud_root.add_child(_battle_view)
+	if is_instance_valid(_leave_confirm):
+		_hud_root.move_child(_leave_confirm, -1)     # la pregunta de salir queda encima
+	if bool(info.get("resume", false)):
+		_end_intro()
+	else:
+		_play_transition(_battle_view, not bool(info.get("wild", false)))
+
+
+## El combate queda oculto y quieto hasta que la transicion tapa el mapa.
+func _play_transition(view: BattleView, trainer: bool) -> void:
+	view.visible = false
+	view.process_mode = Node.PROCESS_MODE_DISABLED
+	_transition_layer = CanvasLayer.new()
+	_transition_layer.layer = 20
+	add_child(_transition_layer)
+	var wipe := BattleTransition.new()
+	wipe.trainer = trainer
+	wipe.covered.connect(func():
+		_end_intro()
+		if is_instance_valid(view):
+			view.visible = true
+			view.process_mode = Node.PROCESS_MODE_INHERIT)
+	var layer := _transition_layer
+	wipe.tree_exited.connect(layer.queue_free)
+	_transition_layer.add_child(wipe)
+
+
+# ---------------------------------------------------------------- presentacion del combate
+
+func _on_encounter_intro(info: Dictionary) -> void:
+	_end_intro()
+	_intro = true
+	_close_player_menu()
+	_close_sheet()
+	_team_panel.visible = false
+	_touch.reset()
+	if _dialog.is_open():
+		_dialog.close()
+	Sfx.play("challenge")
+	var me := multiplayer.get_unique_id()
+	if bool(info.get("wild", false)):
+		if _views.has(me):
+			_alert(_views[me])
+		return
+	var ni := int(info.get("npc", -1))
+	if _map == null or str(info.get("map", "")) != _map.id or ni < 0 or ni >= _npc_views.size():
+		_talk_intro(info)
+		return
+	_intro_npc = ni
+	var npc: PlayerView = _npc_views[ni]
+	var face: Vector2i = info["face"]
+	var from := Vector2((_map.npcs[ni] as Dictionary)["tile"] * MapData.TILE)
+	npc.apply_state(from, face, false)
+	_intro_tween = create_tween()
+	if bool(info.get("seen", false)):
+		_alert(npc)
+		_intro_tween.tween_interval(0.7)
+		_intro_tween.tween_callback(_clear_bubble)
+	var steps := int(info.get("steps", 0))
+	if steps > 0:
+		var to := from + Vector2(face * steps * MapData.TILE)
+		_intro_tween.tween_method(func(at: Vector2): npc.apply_state(at, face, true), from, to, steps * Game.STEP_TIME)
+		_intro_tween.tween_callback(func(): npc.apply_state(to, face, false))
+	_intro_tween.tween_interval(0.2)
+	_intro_tween.tween_callback(_talk_intro.bind(info))
+
+
+func _alert(over: Node2D) -> void:
+	_clear_bubble()
+	_intro_bubble = AlertBubble.new()
+	over.add_child(_intro_bubble)
+
+
+func _clear_bubble() -> void:
+	if is_instance_valid(_intro_bubble):
+		_intro_bubble.queue_free()
+	_intro_bubble = null
+
+
+func _talk_intro(info: Dictionary) -> void:
+	_intro_talk = true
+	_dialog.open(str(info.get("speaker", "")), str(info.get("text", "")))
+	if not _dialog.is_open():
+		_intro_talk = false
+		Game.notify_intro_done()
+
+
+## Quita el globo y el dialogo y devuelve al entrenador a su puesto.
+func _end_intro() -> void:
+	_intro = false
+	if _intro_tween != null and _intro_tween.is_valid():
+		_intro_tween.kill()
+	_intro_tween = null
+	_clear_bubble()
+	if _intro_talk:
+		_intro_talk = false
+		_dialog.close()
+	if _intro_npc >= 0 and _intro_npc < _npc_views.size() and _map != null:
+		var nd: Dictionary = _map.npcs[_intro_npc]
+		(_npc_views[_intro_npc] as PlayerView).apply_state(Vector2((nd["tile"] as Vector2i) * MapData.TILE), nd["facing"], false)
+	_intro_npc = -1
 
 
 func _on_battle_updated(info: Dictionary) -> void:
@@ -1403,11 +1797,30 @@ func _process(delta: float) -> void:
 		_sent_for_id = my_id
 		_last_dir = Vector2i(99, 99)
 		Game.request_run(_running)
-	var blocked := is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible \
+	var blocked := _intro or is_instance_valid(_battle_view) or _dialog.is_open() or _picker.visible \
 		or is_instance_valid(_starter_picker) or is_instance_valid(_menu) or is_instance_valid(_sheet) or Game.scene_active
+	blocked = blocked or is_instance_valid(_team_modal)
+	if not blocked and not _caught_queue.is_empty():
+		blocked = true
+		if not _summary.visible:
+			_show_caught_mon(str(_caught_queue[0]))
+	if not blocked and not is_instance_valid(_team_modal) and not TeamUi.pending_evolution(_my_info()).is_empty():
+		var evo := TeamUi.pending_evolution(_my_info())
+		var mon: Dictionary = (_my_info()["team"] as Array)[int(evo[0])]
+		TeamUi.evolution(self, int(evo[0]), evo[1], evo[2], int(mon.get("sh", 0)) == 1, bool(evo[3]))
+		blocked = true
+	if not blocked and not TeamUi.pending_nick(_my_info()).is_empty():
+		TeamUi.ask_nick(self, TeamUi.pending_nick(_my_info()))
+		blocked = true
 	if not blocked and _pending_learn().size() > 0:
 		_open_sheet("aprender")
 		blocked = true
+	if not blocked and _map != null:
+		var tip := Guide.pending_tip(_map, _my_info(), Game.story_step)
+		if tip != "":
+			Guide.show_tip(self, tip)
+			blocked = true
+	_update_guide(blocked)
 	var dir := Vector2i.ZERO if blocked else _read_direction()
 	if dir != _last_dir:
 		_last_dir = dir
@@ -1426,6 +1839,27 @@ func _process(delta: float) -> void:
 	elif _camera.offset != Vector2.ZERO:
 		_camera.offset = Vector2.ZERO
 	_update_objective()
+
+
+func _update_guide(blocked: bool) -> void:
+	var me := multiplayer.get_unique_id()
+	if _map == null or not _views.has(me):
+		return
+	var v: PlayerView = _views[me]
+	var tile := Vector2i((v.position + Vector2.ONE * MapData.TILE * 0.5) / MapData.TILE)
+	_guide.update_target(_map.id, tile, Game.story_step, not blocked)
+	var text := "A" if blocked else Guide.action_text(_map, tile, v._facing, _story_ctx())
+	if _a_btn.text != text:
+		_a_btn.text = text
+
+
+## El companero esta esperando en una zona de la historia.
+func _on_partner_waits(map_id: String) -> void:
+	_waiting_map = map_id
+	_gate_panel.visible = map_id != ""
+	if map_id != "":
+		_gate_label.text = "%s te espera en %s para continuar." % [_partner_name(), MapData.get_map(map_id).display_name]
+		_gate_panel.call_deferred("reset_size")
 
 
 ## La camara sigue al jugador sin salirse del mapa; si el mapa es mas pequeno que la pantalla, lo centra.

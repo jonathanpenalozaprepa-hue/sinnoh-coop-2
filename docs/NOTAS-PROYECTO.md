@@ -16,6 +16,22 @@ v0.31: unión con la v0.29 de televisión del usuario (Televisión Jubileo y lot
 
 v0.32: evoluciones por amistad (220 al subir de nivel; +10 por nivel, +3 por combate ganado, +1 cada 64 pasos; Budew solo de día) y por piedra (Lunar y Día, en tiendas tras la medalla). Luchar entre jugadores, individual o dobles (cada jugador necesita 6 Pokémon en el equipo, desde v0.33), con reto que el otro acepta; equipos curados, sin mochila, no cambia PS, experiencia ni dinero; si alguien se desconecta se cancela. Pruebas headless sin fallos; sin probar en móviles.
 
+v0.34: carteles corregidos, Salir (y el botón Atrás) piden confirmación, y eficacia de cada ataque antes y después de usarlo. 
+
+v0.35: turno de 90 s; en combates en pareja se puede cambiar la elección mientras el compañero no haya elegido (en duelos entre jugadores no). Sin probar en móviles.
+
+v0.36: los ataques de área (all_foes, all_others, all) piden confirmación y muestran la eficacia sobre cada Pokémon alcanzado, incluido el aliado. Sin probar en móviles.
+
+v0.37: unión de la rama v0.36 con la rama de historia y sistemas (cadena hasta el edificio Galaxia, Subsuelo, bayas, miel). Sin probar en móviles.
+
+v0.38: datos de cada Pokémon (botón Datos), orden de equipo y ataques con flechas, apodo al capturar, liberar desde el PC con confirmación y aprender ataques en pleno combate. La pantalla de datos lee la naturaleza del campo "nature" de la ficha. Probado en PC; sin probar en móviles.
+
+v0.37: naturalezas, IV, EV, 6 curvas de experiencia y ficha de datos (scripts/battle/mon_stats.gd, scripts/summary_view.gd; dex_data incluye "ev" y "growth"). Las partidas anteriores reciben naturaleza e IV al azar una sola vez y conservan nivel y avance. Vitaminas y Brazal Firme en la tienda de Jubileo. Sin probar en móviles.
+
+v0.39: unión de v0.38 con las naturalezas y la ficha de datos (summary_view). Las flechas para ordenar ataques están en la pestaña Ataques. Probado en PC; sin probar en móviles.
+
+v0.40: variocolor 1/2048 (PNG opcionales en assets/pokemon/front_shiny y back_shiny; si faltan se recolorea), animación de evolución (se cancela solo la de nivel o amistad), sacudidas de la Ball, veneno al caminar y guía (flecha y "!", destino en el mapa, tarjetas, botón A contextual, ayuda y ajustes, aviso de dos). Sin Pokérus. Probado en PC; sin probar en móviles.
+
 Probado: las pruebas headless pasan en PC. Lo último que el usuario confirmó en móviles es antiguo (hacia v0.8.1); de v0.9 a v0.29 no hay confirmación en móviles.
 
 Origen de v0.28: unión de la v0.26 (habilidades ocultas) con una v0.27 que el usuario trajo (objetos, PP, PC, objetos del mapa).
@@ -98,7 +114,7 @@ assets/          PNG generados (world_tiles, char_*, ui_window, vignette) + asse
 ## 6. Cómo funciona lo ya hecho (lo mínimo para no romperlo)
 - **Movimiento:** el servidor simula casillas (0,20 s por paso), valida y envía instantáneas a 20 Hz; el cliente solo pinta. Sin predicción local todavía (se nota algo "pegajoso" con latencia; previsto en H3).
 - **Mapas (v0.6):** Pueblo Brisa (40×26) + 4 interiores, formato Tiled; `MapData.get_map(id)` devuelve un `MapDef` (`tile_at`, `is_walkable`, `doors`, `signs`, `npcs`, `spawns`). Cada jugador en su propio mapa; botón A con diálogos del servidor. Pixel art de 16 bits original (autotile de 47 piezas).
-- **Combate 2v2 (probado, funciona):** `BattleEngine` corre solo en el servidor. Combatientes 0 y 1 = jugadores (hueco 0 anfitrión, hueco 1 invitado); 2 y 3 = rivales. Se dispara al pisar hierba alta (10 % por casilla, 4 casillas de gracia) o con el botón de prueba. Turno de 45 s; si alguien no elige, elige el servidor. Todos los clientes reproducen el **mismo registro de eventos**. Criaturas actuales: brasin, gotan, folin, roncho (originales de relleno).
+- **Combate 2v2 (probado, funciona):** `BattleEngine` corre solo en el servidor. Combatientes 0 y 1 = jugadores (hueco 0 anfitrión, hueco 1 invitado); 2 y 3 = rivales. Se dispara al pisar hierba alta (10 % por casilla, 4 casillas de gracia) o con el botón de prueba. Turno de 90 s; si alguien no elige, elige el servidor. Todos los clientes reproducen el **mismo registro de eventos**. Criaturas actuales: brasin, gotan, folin, roncho (originales de relleno).
 - **Guardado (H2, sin probar):** mundos JSON en `user://worlds/<id>.json` en el móvil del anfitrión, escritura atómica + `.bak`. Se guardan posiciones, contadores (mundo y por jugador), identidad de cada jugador y equipos (la primera criatura de cada equipo es la que combate). Guarda al abrir, cada 30 s si hubo cambios, al acabar un combate, al desconectarse alguien, al pasar a segundo plano, al salir y con el botón Guardar.
 - **Identidad:** cada dispositivo tiene un ID aleatorio (`user://identity.cfg`). El invitado envía `_s_hello`; el primero en unirse ocupa el hueco 1; otro jugador es rechazado; el anfitrión puede "Liberar compañero" desde Mundos. `Net.MAX_CLIENTS = 2` para permitir reconectar mientras la conexión vieja no se detecta como caída.
 - **Exportar/importar:** código de texto `SCW1.<bytes>.<sha8>.<base64 deflate>` por portapapeles (Godot 4.3 no tiene selector de archivos ni compartir en Android sin plugins). Al importar se borran las identidades: quien importa es anfitrión.
@@ -282,3 +298,17 @@ Antidoto en combate, Intercambiar y Luchar. Sin probar en telefonos.
 
 - DexData.MACHINES (tm01-tm92, hm01-hm08) y "tm" por especie. ItemData.info arma los objetos; WorldSave.teach. Las MT y MO son ilimitadas.
 - En el mapa: MT09 Ruta 203, MT70 y MT01 en Puerta Pirita, MT39 Mina Pirita; MT76 la da Roco.
+
+v0.41: tablas de encuentros de Platino por hora (tools/encuentros.json, lo aplica gen_maps.py), tablas de Surf y de las tres cañas, Caña Buena y Supercaña (todavía sin forma de conseguirlas), especies nuevas (Pachirisu, Murkrow, Misdreavus, Gastly, Togepi, Clefairy, Mr. Mime y sus familias), 10 habilidades y 8 ataques programados. Murkrow y Misdreavus añadidos a mano al Bosque Vetusto de noche. Prado Aromaflor solo tiene árboles de miel, como en Platino. Sin probar en móviles.
+
+v0.42: ocho Balls especiales (Malla en las tiendas de Pirita y Vetusta, el resto en Vetusta), MT03, 24, 27, 46, 78 y 82, entrenadores de Platino por ruta (especies de Platino, niveles de la curva del juego, nombres propios; los extra se quedan) y revanchas: tras la primera medalla, hablar con un entrenador de ruta, una vez al día, +4 niveles (+10 con la segunda). Magnemite, Mantyke, Remoraid y Meditite. La revancha hablando no está probada dentro de una partida. Sin probar en móviles.
+
+v0.43: tras la segunda medalla y el Edificio Galaxia: Bicicleta (Ciclista Ramiro en Vetusta, solo al aire libre), Huevo de Togepi (Cintia; 1200 pasos, la mitad con Cuerpo Llama o Escudo Magma; guardado aparte del equipo), Repartir Exp (Ayudante Vera en Vetusta con 35 vistos), Ruta 207 al norte de Ciudad Pirita (encuentros y entrenadores de Platino) y Vs. Buscador (Vera en la 207). Las revanchas ahora exigen el Vs. Buscador. Gligar. Sin probar en móviles.
+
+v0.44: ficha al atrapar con eleccion PC o equipo (con equipo lleno se elige quien sale); ya no se regalan Balls tras combates salvajes; quitadas las mesitas frente al PC del Centro Pokemon. Pantalla nueva sin probar en moviles.
+
+v0.45: con Seguir activo, dialogos, regalos, objetos del suelo y curacion valen para los dos. Sin probar en moviles.
+
+v0.46: Modo moderador temporal (scripts/moderator.gd). Botón en el inicio, mundo aparte y compañero bot. Para quitarlo: borrar moderator.gd y las líneas marcadas MODERADOR en menu.gd y main.gd. Probado en PC; sin probar en móviles.
+
+v0.47: habilidades fuera de combate (scripts/systems/field_abilities.gd). Sin probar en moviles.

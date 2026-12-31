@@ -11,10 +11,11 @@ Hoja de cada personaje: 3 columnas x 4 filas de 16x24 texels = 48 x 96.
 Todo es ORIGINAL, dibujado con codigo.
 """
 from art_chars import Sprite, render
+import art_classes
 import art_chars
 from pixlib import C, Img, shade
 
-art_chars.NOSHADE.update({"glass", "blush", "beard_ns", "tie", "lens"})
+art_chars.NOSHADE.update({"glass", "blush", "beard_ns", "tie", "lens", "rim"})
 
 DEFAULTS = {
     "skin": C("f6d2ae"), "hair": C("5a3a2a"), "hair2": C("7a5a3a"),
@@ -23,7 +24,7 @@ DEFAULTS = {
     "pants": C("2f3a63"), "boots": C("5a3a2a"), "sock": C("f4efe4"), "pack": C("a8743c"),
     "belt": C("3a3340"), "buckle": C("f3d34f"), "glass": C("2a2a3a"), "eye": C("1b2233"),
     "blush": C("f08a8a"), "beard": C("e8e8ee"), "cane": C("8d5c34"), "shawl": C("8a5fb0"),
-    "scarf": C("e0703a"), "tie": C("f4cf4a"),
+    "scarf": C("e0703a"), "tie": C("f4cf4a"), "rim": C("9fb4d8"),
 }
 
 
@@ -31,8 +32,7 @@ def make_pal(spec):
     p = dict(DEFAULTS)
     p.update(spec.get("pal", {}))
     primary = p["coat"] if spec["top"] == "coat" else p["jacket"]
-    p.setdefault("sleeve", None)
-    p["sleeve"] = shade(primary, 0.88)
+    p["sleeve"] = p["skin"] if spec.get("bare") else shade(primary, 0.88)
     p["skin_sh"] = shade(p["skin"], 0.80)
     p["hatd"] = shade(p["hat"], 0.66)
     p["coatd"] = shade(p["coat"], 0.80)
@@ -453,6 +453,15 @@ def head(sp, spec, g, d):
         else:
             sp.rect(2, yb, 12, 1, "accent")
 
+    if spec.get("nursecap"):
+        # cofia blanca con un corazon
+        sp.rect(4, top - 1, 8, 3, "cap_w")
+        if d != "up":
+            x = 7 if d == "down" else 4
+            sp.rect(x, top - 1, 2, 1, "heart")
+            sp.px(x, top, "heart")
+            sp.px(x + 1, top, "heart")
+
     # cara
     if d == "down":
         for ex in (5, 10):
@@ -483,19 +492,19 @@ def head(sp, spec, g, d):
     if spec.get("glasses") and d != "up":
         if d == "down":
             for gx in (4, 9):
-                sp.rect(gx, e0 - 1, 3, 1, "glass")
-                sp.rect(gx, e0 + 2, 3, 1, "glass")
-                sp.px(gx, e0, "glass")
-                sp.px(gx, e0 + 1, "glass")
-                sp.px(gx + 2, e0, "glass")
-                sp.px(gx + 2, e0 + 1, "glass")
-            sp.rect(7, e0, 2, 1, "glass")
+                sp.rect(gx, e0 - 1, 3, 1, "rim")
+                sp.rect(gx, e0 + 2, 3, 1, "rim")
+                sp.px(gx, e0, "rim")
+                sp.px(gx, e0 + 1, "rim")
+                sp.px(gx + 2, e0, "rim")
+                sp.px(gx + 2, e0 + 1, "rim")
+            sp.rect(7, e0, 2, 1, "rim")
         else:
-            sp.rect(3, e0 - 1, 3, 1, "glass")
-            sp.rect(3, e0 + 2, 3, 1, "glass")
-            sp.px(5, e0, "glass")
-            sp.px(5, e0 + 1, "glass")
-            sp.rect(6, e0, 4, 1, "glass")
+            sp.rect(3, e0 - 1, 3, 1, "rim")
+            sp.rect(3, e0 + 2, 3, 1, "rim")
+            sp.px(5, e0, "rim")
+            sp.px(5, e0 + 1, "rim")
+            sp.rect(6, e0, 4, 1, "rim")
 
 
 def build_sprite(spec, d, frame):
@@ -508,6 +517,7 @@ def build_sprite(spec, d, frame):
     cane(sp, spec, g, d)
     head(sp, spec, g, d)
     scarf(sp, spec, g, d)
+    art_classes.extras(sp, spec, g, d)
     return sp
 
 
@@ -580,10 +590,24 @@ def people():
     d["char_assistant"] = {"scale": "adult", "female": True, "hair": "long", "top": "coat", "bottom": "skirt",
                            "glasses": True, "pal": {"hair": C("2a2a3e"), "coat": C("f6f6fa"), "shirt": C("49d6b4"),
                                                   "skirt": C("46506e"), "boots": C("2c2c3c"), "skin": C("e1ab7e")}}
+    d["char_nurse"] = {"scale": "adult", "female": True, "hair": "bun", "top": "apron", "bottom": "skirt",
+                       "nursecap": True, "pal": {"hair": C("b06a3a"), "jacket": C("f49ab4"), "apron": C("fdfdfd"),
+                                                "skirt": C("f49ab4"), "boots": C("f4f4f8"), "skin": C("f6d2b0"),
+                                                "cap_w": C("fdfdfd"), "heart": C("e85a88")}}
     d["char_worker"] = {"scale": "adult", "female": False, "hair": "helmet", "top": "vest", "bottom": "pants",
                         "belt": True, "pal": {"hat": C("f2b72e"), "hair": C("3a2a22"), "jacket": C("d9d9e2"),
                                              "vest": C("f08a2e"), "pants": C("4a5a6a"), "boots": C("3a2a22"),
                                              "skin": C("d9a57a"), "accent": C("f4f4f6")}}
+    d["char_vera"] = {"scale": "adult", "female": True, "hair": "braids", "top": "dress", "bottom": "longskirt",
+                      "hem": True, "pal": {"hair": C("5fa35a"), "jacket": C("e9e2cf"), "accent": C("d9773f"),
+                                           "skirt": C("c9bfa6"), "boots": C("6a4a30"), "skin": C("f3ccaa")}}
+    # diseño propio y exclusivo de Cintia
+    d["char_cintia"] = {"scale": "adult", "female": True, "hair": "bob", "top": "coat", "bottom": "pants",
+                        "headband": True, "belt": True,
+                        "pal": {"hair": C("cfe4dc"), "coat": C("1f5c66"), "shirt": C("f0e3c2"), "pants": C("5a2f4e"),
+                                "boots": C("3a2436"), "scarf": C("e8a33a"), "accent": C("e8c25a"), "skin": C("f0c9a4")}}
+    for key, spec in art_classes.classes().items():
+        d["char_" + key] = spec
     return d
 
 

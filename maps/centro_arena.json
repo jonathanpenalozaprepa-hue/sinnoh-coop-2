@@ -35,10 +35,10 @@
    "name": "leyenda",
    "image": "leyenda.png",
    "imagewidth": 256,
-   "imageheight": 128,
+   "imageheight": 160,
    "tilewidth": 32,
    "tileheight": 32,
-   "tilecount": 29,
+   "tilecount": 38,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -361,6 +361,105 @@
        "value": "O"
       }
      ]
+    },
+    {
+     "id": 29,
+     "type": "Centro Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "A"
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "type": "Tienda Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "N"
+      }
+     ]
+    },
+    {
+     "id": 31,
+     "type": "Gimnasio de planta 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "V"
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "type": "Central eolica 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "R"
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "type": "Edificio Galaxia 6x5 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "U"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "type": "Molino de viento 3x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "J"
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "type": "Floristeria 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "p"
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "type": "Arbol de miel 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "h"
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "type": "Estatua 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "s"
+      }
+     ]
     }
    ]
   }
@@ -457,8 +556,8 @@
     19,
     19,
     18,
-    22,
-    22,
+    18,
+    18,
     18,
     17,
     17,
@@ -543,7 +642,7 @@
       {
        "name": "texto",
        "type": "string",
-       "value": "Aquí cuidamos a tus Pokémon.\nDespués de cada combate vuelven con todos sus PS."
+       "value": "Hablen con la enfermera para curar a sus Pokémon.\nSus PS no se recuperan solos."
       }
      ]
     },
@@ -561,7 +660,7 @@
       {
        "name": "sprite",
        "type": "string",
-       "value": "assistant"
+       "value": "nurse"
       },
       {
        "name": "mira",
@@ -589,7 +688,7 @@
       {
        "name": "sprite",
        "type": "string",
-       "value": "old_m"
+       "value": "fisher"
       },
       {
        "name": "mira",

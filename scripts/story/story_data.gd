@@ -24,7 +24,18 @@ const GYM := 14           # gimnasio
 const BADGE := 15         # escena de la medalla
 const GALAXY := 16        # Ciudad Jubileo: combate doble contra los reclutas Galaxia
 const DONE := 17
-const LAST_STEP := 17
+const AROMAFLOR := 17     # hablar con Sofi en el Valle Eolico
+const PRADO := 18         # reclutas y Señor de la Miel: Llave de la Central
+const CENTRAL := 19       # comandante en la Central Eolica
+const CENTRAL_FREE := 20  # escena: el papa de Sofi queda libre
+const BOSQUE := 21        # Vera espera en la entrada del Bosque Vetusto
+const IN_FOREST := 22     # Vera acompaña y cura
+const LOOKER := 23        # Looker en la entrada de Ciudad Vetusta
+const STATUE := 24        # Cyrus y Cintia junto a la estatua: MO Corte
+const GYM2 := 25          # gimnasio de Vetusta
+const GALAXY2 := 26       # edificio Galaxia
+const END2 := 27
+const LAST_STEP := 27
 ## Personas de Ciudad Jubileo que dan un cupon.
 const COUPON_NPCS := ["Payaso Pompón", "Jardinera Lis", "Guardia Teo"]
 ## Zonas donde empiezan las escenas (ambos a la vez): paso -> [mapa, escena, x, y, ancho, alto].
@@ -38,6 +49,12 @@ const ZONES := {
 	12: ["puerta_pirita_1", "golpe_roca", 3, 8, 3, 2],
 	13: ["mina_pirita_2", "mina", 3, 5, 3, 3],
 	16: ["ciudad_jubileo", "galaxia", 23, 6, 2, 2],
+	17: ["valle_eolico", "sofi", 16, 16, 3, 2],
+	18: ["prado_aromaflor", "prado", 11, 13, 2, 2],
+	21: ["bosque_vetusto", "vera", 23, 46, 2, 2],
+	22: ["bosque_vetusto", "vera_fin", 16, 3, 2, 2],
+	23: ["ciudad_vetusta", "looker", 4, 24, 2, 2],
+	24: ["ciudad_vetusta", "estatua", 25, 18, 4, 2],
 }
 ## Personajes que solo aparecen en un paso: [mapa, nombre, sprite, x, y, mira, paso, texto].
 const STORY_NPCS := [
@@ -47,10 +64,17 @@ const STORY_NPCS := [
 	["ruta_203", "Dante", "rival_m", 5, 9, "abajo", 11, "Los estaba esperando."],
 	["ruta_203", "Dalia", "rival_f", 5, 12, "arriba", 11, "¡Revancha!"],
 	["mina_pirita_2", "Líder Roco", "worker", 6, 6, "izquierda", 13, "Esta veta es preciosa."],
-	["ciudad_jubileo", "Recluta Galaxia 1", "man", 22, 4, "abajo", 16, "¡Danos los datos de la Pokédex!"],
-	["ciudad_jubileo", "Recluta Galaxia 2", "woman", 25, 4, "abajo", 16, "¡No te hagas el sordo, profesor!"],
+	["ciudad_jubileo", "Recluta Galaxia 1", "grunt_m", 22, 4, "abajo", 16, "¡Danos los datos de la Pokédex!"],
+	["ciudad_jubileo", "Recluta Galaxia 2", "grunt_f", 25, 4, "abajo", 16, "¡No te hagas el sordo, profesor!"],
 	["ciudad_jubileo", "Prof. Serbal", "prof", 22, 6, "derecha", 16, "Estos dos no me dejan pasar."],
 	["ciudad_jubileo", "Dalia", "rival_f", 25, 6, "izquierda", 16, "¡Tienen que ayudar al profesor!"],
+	["prado_aromaflor", "Recluta Galaxia 1", "grunt_m", 9, 13, "derecha", 18, "¡La miel es para la comandante!"],
+	["prado_aromaflor", "Recluta Galaxia 2", "grunt_f", 9, 14, "derecha", 18, "Largo de aquí, niños."],
+	["prado_aromaflor", "Señor de la Miel", "old_m", 12, 12, "abajo", 18, "Estos tipos no me dejan en paz..."],
+	["bosque_vetusto", "Vera", "vera", 25, 46, "izquierda", 21, "El bosque asusta un poco sola..."],
+	["ciudad_vetusta", "Looker", "man", 7, 23, "izquierda", 23, "Psst. Un momento."],
+	["ciudad_vetusta", "Cintia", "cintia", 24, 18, "derecha", 24, "La estatua guarda un mito muy antiguo."],
+	["ciudad_vetusta", "Cyrus", "man", 23, 18, "derecha", 24, "Este mundo está incompleto."],
 ]
 const NEVER := 99         # "hasta" de un personaje que nunca desaparece
 
@@ -77,7 +101,17 @@ const TRIGGERS := {
 	14: {"kind": "none", "scene": ""},
 	15: {"kind": "auto", "scene": "medalla"},
 	16: {"kind": "gate", "scene": "galaxia"},
-	17: {"kind": "none", "scene": ""},
+	17: {"kind": "gate", "scene": "sofi"},
+	18: {"kind": "gate", "scene": "prado"},
+	19: {"kind": "none", "scene": ""},
+	20: {"kind": "auto", "scene": "central_libre"},
+	21: {"kind": "gate", "scene": "vera"},
+	22: {"kind": "gate", "scene": "vera_fin"},
+	23: {"kind": "gate", "scene": "looker"},
+	24: {"kind": "gate", "scene": "estatua"},
+	25: {"kind": "none", "scene": ""},
+	26: {"kind": "none", "scene": ""},
+	27: {"kind": "none", "scene": ""},
 }
 
 ## Texto de "Objetivo" que ven los jugadores en pantalla.
@@ -99,7 +133,17 @@ const OBJECTIVES := {
 	14: "Desafíen al líder en el Gimnasio de Ciudad Pirita.",
 	15: "",
 	16: "Vayan juntos al norte de Ciudad Jubileo.",
-	17: "¡Ahuyentaron al Equipo Galaxia! Fin del capítulo.",
+	17: "Vayan a Pueblo Aromaflor y visiten el Valle Eólico, al este de la Ruta 205.",
+	18: "Busquen la Llave de la Central en el Prado Aromaflor (oeste de Aromaflor).",
+	19: "Abran la Central Eólica y liberen al papá de Sofi.",
+	20: "",
+	21: "Entren juntos al Bosque Vetusto, al norte de la Ruta 205.",
+	22: "Crucen el Bosque Vetusto con Vera.",
+	23: "Entren a Ciudad Vetusta.",
+	24: "Visiten la estatua de Ciudad Vetusta.",
+	25: "Desafíen a Gardenia en el Gimnasio de Ciudad Vetusta.",
+	26: "Corten los arbolitos y entren al Edificio Galaxia.",
+	27: "¡Liberaron Ciudad Vetusta! Fin del capítulo.",
 }
 
 const REGIONS := ["Kanto", "Johto", "Hoenn", "Sinnoh"]

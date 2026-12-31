@@ -31,7 +31,17 @@
   {
    "name": "encuentros",
    "type": "string",
-   "value": "zubat:5-8:40,psyduck:5-8:30,geodude:5-8:15,sandshrew:5-8:10,aron:5-8:5"
+   "value": "zubat:5-5:30,psyduck:5-5:20,zubat:6-6:10,psyduck:6-6:10,geodude:5-5:10,psyduck:7-7:5,geodude:7-7:5,zubat:7-7:5,zubat:8-8:5"
+  },
+  {
+   "name": "encuentros_tarde",
+   "type": "string",
+   "value": "zubat:5-5:30,psyduck:5-5:20,zubat:6-6:10,psyduck:6-6:10,geodude:5-5:10,psyduck:7-7:5,geodude:7-7:5,zubat:7-7:5,zubat:8-8:5"
+  },
+  {
+   "name": "encuentros_noche",
+   "type": "string",
+   "value": "zubat:5-5:30,psyduck:5-5:20,zubat:6-6:10,psyduck:6-6:10,geodude:5-5:10,psyduck:7-7:5,geodude:7-7:5,zubat:7-7:5,zubat:8-8:5"
   }
  ],
  "tilesets": [
@@ -40,10 +50,10 @@
    "name": "leyenda",
    "image": "leyenda.png",
    "imagewidth": 256,
-   "imageheight": 128,
+   "imageheight": 160,
    "tilewidth": 32,
    "tileheight": 32,
-   "tilecount": 29,
+   "tilecount": 38,
    "columns": 8,
    "margin": 0,
    "spacing": 0,
@@ -364,6 +374,105 @@
        "name": "char",
        "type": "string",
        "value": "O"
+      }
+     ]
+    },
+    {
+     "id": 29,
+     "type": "Centro Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "A"
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "type": "Tienda Pokemon 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "N"
+      }
+     ]
+    },
+    {
+     "id": 31,
+     "type": "Gimnasio de planta 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "V"
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "type": "Central eolica 6x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "R"
+      }
+     ]
+    },
+    {
+     "id": 33,
+     "type": "Edificio Galaxia 6x5 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "U"
+      }
+     ]
+    },
+    {
+     "id": 34,
+     "type": "Molino de viento 3x4 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "J"
+      }
+     ]
+    },
+    {
+     "id": 35,
+     "type": "Floristeria 4x3 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "p"
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "type": "Arbol de miel 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "h"
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "type": "Estatua 2x2 (bloquea)",
+     "properties": [
+      {
+       "name": "char",
+       "type": "string",
+       "value": "s"
       }
      ]
     }
@@ -966,7 +1075,7 @@
       {
        "name": "sprite",
        "type": "string",
-       "value": "man"
+       "value": "hiker"
       },
       {
        "name": "mira",

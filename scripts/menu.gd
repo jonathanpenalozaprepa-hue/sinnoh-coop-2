@@ -68,6 +68,10 @@ func _show_main() -> void:
 	if not ips.is_empty():
 		box.add_child(_make_label("Tu IP en esta red: " + ", ".join(ips), 18))
 
+	var mod_btn := _make_button("Modo moderador")          # MODERADOR
+	mod_btn.pressed.connect(Moderator.open_world)          # MODERADOR
+	box.add_child(mod_btn)                                 # MODERADOR
+
 	box.add_child(HSeparator.new())
 	box.add_child(_make_label("Unirse a una partida", 22))
 

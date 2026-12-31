@@ -1,4 +1,5 @@
 extends Node
+const FieldAbilities = preload("res://scripts/systems/field_abilities.gd")
 ## Autoload "Game". Estado del mundo compartido.
 ## Todas las RPC viven aqui para que la ruta (/root/Game) sea identica en todos los dispositivos.
 ##
@@ -8,8 +9,11 @@ extends Node
 signal roster_changed
 signal snapshot_received(snap: Dictionary)
 signal battle_started(info: Dictionary)
+signal encounter_intro(info: Dictionary)                  # me vio un entrenador o aparecio un salvaje
+signal intro_cancelled                                    # la presentacion se cancelo (cayo el companero)
 signal battle_updated(info: Dictionary)
 signal battle_locked(idx: int)
+signal battle_unlocked(idx: int)      # alguien retiro su eleccion antes de que se resolviera el turno
 signal battle_aborted(reason: String)
 signal battle_paused(message: String, seconds: float)   # el companero se cayo: el combate espera
 signal battle_resumed(info: Dictionary)                 # el companero volvio
@@ -28,20 +32,36 @@ signal player_menu(partner: String)                     # pulse A mirando a mi c
 signal follow_changed                                   # alguien empezo o dejo de seguir
 signal notice(text: String)
 signal shop_open
+signal partner_waits(map_id: String)
+signal battle_moves(idx: int, mon: Dictionary, state: Dictionary)
+signal menu_received(menu: Dictionary)
+signal life_changed
+var life_state: Dictionary = {}          # parcelas, arboles, destellos... (lo manda el servidor)
+var _life_wait := 0.0
+var _life_hash := 0
+var _ug_spots: Array = []
+var _ug_walls: Dictionary = {}
+var _ug_tool: Dictionary = {}
+var _plot_mulch: Dictionary = {}
 signal pc_open
+signal mon_caught(cid: String)
 signal duel_offer(partner: String, doubles: bool)            # el companero me reta
 signal trade_updated(state: Dictionary)                      # intercambio con el companero; {} = cerrar
 
 const TILE := MapData.TILE
 const STEP_TIME := 0.20           # segundos por casilla
 const RUN_STEP_TIME := 0.14        # con las zapatillas para correr
+const BIKE_STEP_TIME := 0.09
+const EGG_STEPS := 1200
 const SNAPSHOT_HZ := 20.0
 const ENCOUNTER_CHANCE := 0.10    # probabilidad por casilla de hierba alta pisada
 const GRACE_STEPS := 4            # casillas de hierba sin encuentro tras un combate
-const TURN_SECONDS := 45.0        # tiempo para elegir; al agotarse el servidor elige por ti
+const TURN_SECONDS := 90.0        # tiempo para elegir; al agotarse el servidor elige por ti
 const EVENT_SECONDS := 0.9        # debe coincidir con BattleView.EVENT_SECONDS
 const SAVE_EVERY_SEC := 30.0      # autoguardado (solo si algo cambio)
 const PAUSE_SECONDS := 60.0       # cuanto espera un combate a que el companero vuelva
+const WILD_INTRO_MS := 900          # aviso "!" antes de un combate salvaje
+const TRAINER_INTRO_MS := 40000     # tope si alguien no cierra el dialogo del entrenador
 const HELLO_TIMEOUT_MS := 6000    # quien se conecta y no se identifica en este tiempo es expulsado
 const RESUME_RETRY_SEC := 0.5     # cada cuanto se intenta reanudar una escena pausada
 
@@ -58,6 +78,7 @@ var scene_active := false          # replicado: hay una escena en marcha (los co
 var scene_paused := false          # replicado: la escena esta en pausa porque el companero se cayo
 var story_picks: Array = ["", ""]  # replicado: iniciales elegidos en la pantalla de eleccion
 var gate_waiting := false          # solo mio: estoy en una zona de la historia esperando al companero
+var _shared := 0                   # companero que comparte la interaccion en curso
 var follower := 0                  # replicado: peer que va detras de su companero (0 = nadie)
 
 ## Lo fija el menu (pantalla de mundos) justo antes de llamar a Net.host().
@@ -79,8 +100,12 @@ class Session:
 	var pvp := false              # duelo: choices va por combatiente (0..3)
 	var xp_goal := 0              # nivel que deben alcanzar al vencer a todos los rivales (0: formula normal)
 	var grown: Dictionary = {}    # "hueco:indice" -> subio de nivel (para evolucionar al terminar)
+	var map_id := ""              # donde ocurre (queda en la ficha de lo atrapado)
 
 var _sessions: Array = []
+## Combates anunciados que aun no empiezan: {"peers", "waiting", "until_ms", "args"}.
+var _challenges: Array = []
+var intro_enabled := true      # las pruebas lo apagan para empezar el combate en el acto
 var _duel: Dictionary = {}      # reto pendiente: {"from": peer, "doubles": bool}
 var _trade: Dictionary = {}     # intercambio abierto: peer -> {"index": int, "ok": bool}
 var _ignored: Dictionary = {}    # "hueco:entrenador" -> no reta hasta salir de su vista (tras perder)
@@ -103,7 +128,7 @@ var _pending_hello: Dictionary = {} # peer_id -> limite (ms) para identificarse
 var _autosave_accum := 0.0
 var _dirty := false
 var _director := StoryDirector.new()   # solo el servidor: ejecuta las escenas de la historia
-const VERSION := "v0.33"
+const VERSION := "v0.47"
 const CLOCK_SYNC_SEC := 5.0
 
 var clock := DayClock.START           # minutos del juego; lo manda el anfitrion
@@ -121,6 +146,7 @@ var _net_sink: Callable = Callable()
 
 func _ready() -> void:
 	_encounter_rng.randomize()
+	WorldSave.ask_evolution = true
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	Net.session_started.connect(_on_session_started)
@@ -159,6 +185,16 @@ func submit_battle_choice(slot: int, target: int) -> void:
 		_server_receive_choice(1, slot, target)
 	else:
 		_s_battle_choice.rpc_id(1, slot, target)
+
+
+## Quiero cambiar lo que elegi; solo vale mientras el turno no se haya resuelto (mi companero aun no elige).
+func cancel_battle_choice() -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		_server_cancel_choice(1)
+	else:
+		_s_battle_cancel.rpc_id(1)
 
 
 ## Mi hueco en el mundo (0 = anfitrion, 1 = invitado); -1 si aun no me han asignado uno.
@@ -277,6 +313,7 @@ func _reset() -> void:
 	last_snapshot = {}
 	_snap_accum = 0.0
 	_sessions = []
+	_challenges = []
 	_trade = {}
 	_duel = {}
 	_ignored = {}
@@ -318,6 +355,7 @@ func _on_peer_disconnected(id: int) -> void:
 	var session := _session_of_peer(id)
 	_cancel_trade("Intercambio cancelado.")
 	_duel = {}
+	_cancel_challenges(id)
 	if session != null and session.pvp:      # un duelo no se reanuda
 		_sessions.erase(session)
 		_send_session_except(session, id, "_c_battle_abort", ["Se perdió la conexión. Duelo cancelado."])
@@ -418,13 +456,14 @@ func _server_broadcast_roster() -> void:
 	for id in _players:
 		var p: Dictionary = _players[id]
 		var slot := int(p["slot"])
-		r[id] = {"name": p["name"], "color": slot, "slot": slot, "team": (slots[slot] as Dictionary)["team"],
+		r[id] = {"name": p["name"], "color": slot, "slot": slot, "tid": WorldSave.trainer_id(_world, slot), "team": (slots[slot] as Dictionary)["team"],
 			"body": int((slots[slot] as Dictionary).get("body", -1)), "taken": (slots[slot] as Dictionary).get("taken", []),
 			"steps": int((slots[slot] as Dictionary).get("steps", 0)), "boxes": (slots[slot] as Dictionary).get("boxes", []), "balls": WorldSave.balls(_world, slot),
-			"badge": WorldSave.has_beaten(_world, slot, "gym_roco"), "money": WorldSave.money(_world, slot),
+			"badge": WorldSave.has_beaten(_world, slot, "gym_roco"), "badge2": WorldSave.has_beaten(_world, slot, "gym_gardenia"), "money": WorldSave.money(_world, slot),
 			"bag": (slots[slot] as Dictionary).get("bag", {}), "keys": (slots[slot] as Dictionary).get("keys", []),
 			"seen": (slots[slot] as Dictionary).get("seen", []), "caught": (slots[slot] as Dictionary).get("caught", [])}
 	_c_roster.rpc(r, str(_world.get("name", "")), _world.get("stats", {}))
+	Life.sync(self)
 
 
 func _server_refuse(peer: int, message: String) -> void:
@@ -479,6 +518,7 @@ func _server_resume_battle_for(peer: int, slot: int) -> void:
 	session.deadline_ms = Time.get_ticks_msec() + int((TURN_SECONDS + 3.0) * 1000.0)
 	_send(peer, "_c_battle_start", [{
 		"mons": session.engine.public_state(),
+		"party": session.engine.party(1),
 		"peers": session.peers,
 		"deadline": TURN_SECONDS,
 		"turn": session.engine.turn,
@@ -523,7 +563,7 @@ func _physics_process(delta: float) -> void:
 			_pending_hello.erase(id)
 			_kick(id)
 	for id in _players:
-		if _session_of_peer(id) == null:
+		if not _busy(id):
 			_server_step_player(id, delta)
 	for x in _sessions.duplicate():
 		var session: Session = x
@@ -532,8 +572,12 @@ func _physics_process(delta: float) -> void:
 				_abort_session(session, "Tu compañero no volvió a tiempo. El combate se cancelo (no cuenta como derrota).")
 		elif now >= session.deadline_ms:
 			_battle_timeout(session)
-	if _sessions.is_empty():
+	for c in _challenges.duplicate():
+		if now >= int(c["until_ms"]):
+			_challenge_go(c)
+	if _sessions.is_empty() and _challenges.is_empty():
 		_story_tick(delta)
+	Life.tick(self, delta)
 	_autosave_accum += delta
 	if _autosave_accum >= SAVE_EVERY_SEC:
 		_autosave_accum = 0.0
@@ -549,7 +593,7 @@ func _server_step_player(id: int, delta: float) -> void:
 	var p: Dictionary = _players[id]
 	var carry := 0.0
 	if p["moving"]:
-		var t: float = p["t"] + delta / (RUN_STEP_TIME if p.get("fast", false) else STEP_TIME)
+		var t: float = p["t"] + delta / (BIKE_STEP_TIME if _riding(p) else (RUN_STEP_TIME if p.get("fast", false) else STEP_TIME))
 		if t < 1.0:
 			p["t"] = t
 			var a: Vector2i = p["from"]
@@ -563,15 +607,16 @@ func _server_step_player(id: int, delta: float) -> void:
 		p["pos"] = Vector2(dest * TILE)
 		_dirty = true
 		_count_step(id)
+		Life.stepped(self, id)
 		if id != follower:
 			if not _check_trainers(id):
 				_check_encounter(dest, str(p["map"]), id)
-			if _session_of_peer(id) == null and _check_door(id, p):
+			if not _busy(id) and _check_door(id, p):
 				carry = 0.0
 				_follow_door(p)
 	if id == follower:
 		return            # solo se mueve cuando se mueve a quien sigue
-	var dir: Vector2i = Vector2i.ZERO if _director.is_locked() else p["input"]
+	var dir: Vector2i = Vector2i.ZERO if _director.is_locked() or Time.get_ticks_msec() < int(p.get("stun_until", 0)) else p["input"]
 	if dir == Vector2i.ZERO:
 		return
 	p["facing"] = dir
@@ -581,10 +626,10 @@ func _server_step_player(id: int, delta: float) -> void:
 	var here_map := MapData.get_map(map_id)
 	# A quien me sigue no lo cuento como obstaculo: se aparta al avanzar yo.
 	var skip: int = follower if follower != 0 and follower != id else id
-	var open := here_map.is_walkable(target, _ctx()) or WorldSave.rock_broken(_world, int(_slot_of_peer[id]), map_id, target)
+	var open := (here_map.is_walkable(target, _ctx()) and not WorldSave.is_tree(map_id, target) and not Life.solid(self, map_id, target)) or WorldSave.rock_broken(_world, int(_slot_of_peer[id]), map_id, target)
 	if open and not _tile_taken(target, id, map_id, skip):
 		_start_step(p, target, carry, bool(p.get("run", false)))
-		if follower != 0 and follower != id and _players.has(follower) and _session_of_peer(follower) == null:
+		if follower != 0 and follower != id and _players.has(follower) and not _busy(follower):
 			_follow_step(_players[follower], p, here, carry)
 
 
@@ -598,6 +643,11 @@ func _start_step(p: Dictionary, target: Vector2i, carry: float, fast: bool) -> v
 	p["pos"] = Vector2(here * TILE).lerp(Vector2(target * TILE), carry)
 
 
+## La bici solo se usa al aire libre.
+func _riding(p: Dictionary) -> bool:
+	return bool(p.get("bike", false)) and MapData.get_map(str(p["map"])).kind == "exterior"
+
+
 ## El seguidor ocupa la casilla que el otro acaba de dejar.
 func _follow_step(f: Dictionary, leader: Dictionary, goal: Vector2i, carry: float) -> void:
 	if f["moving"]:
@@ -609,6 +659,7 @@ func _follow_step(f: Dictionary, leader: Dictionary, goal: Vector2i, carry: floa
 		_place_player(f, str(leader["map"]), goal, leader["facing"])
 		return
 	f["facing"] = diff
+	f["bike"] = leader.get("bike", false)
 	_start_step(f, goal, carry, bool(leader.get("fast", false)))
 
 
@@ -626,7 +677,7 @@ func _place_player(p: Dictionary, map_id: String, tile: Vector2i, facing: Vector
 
 ## El otro cruzo una puerta: el seguidor entra con el.
 func _follow_door(leader: Dictionary) -> void:
-	if follower == 0 or not _players.has(follower) or _players[follower] == leader or _session_of_peer(follower) != null:
+	if follower == 0 or not _players.has(follower) or _players[follower] == leader or _busy(follower):
 		return
 	var map_id := str(leader["map"])
 	var back: Vector2i = (leader["tile"] as Vector2i) - (leader["facing"] as Vector2i)
@@ -663,7 +714,7 @@ func _server_follow(peer: int, on: bool) -> void:
 			_set_follower(0)
 		return
 	var other := _partner_of(peer)
-	if other == 0 or follower != 0 or _director.is_locked() or _session_of_peer(peer) != null or _session_of_peer(other) != null:
+	if other == 0 or follower != 0 or _director.is_locked() or _busy(peer) or _busy(other):
 		return
 	var p: Dictionary = _players[peer]
 	var q: Dictionary = _players[other]
@@ -717,7 +768,7 @@ func _check_door(id: int, p: Dictionary) -> bool:
 		return false
 	var needed := _route_lock(str(p["map"]), str(door["map"]))
 	if _director.step < needed:
-		_send(id, "_c_notice", [StoryData.objective_for(_director.step)])
+		_send(id, "_c_notice", [str(LOCK_TEXT.get(str(door["map"]), StoryData.objective_for(_director.step)))])
 		return false          # puerta cerrada por la historia (p. ej. el laboratorio antes de la escena): aqui se espera
 	var dest_id := str(door["map"])
 	if not MapData.is_valid_id(dest_id):
@@ -744,7 +795,18 @@ func _route_lock(from: String, to: String) -> int:
 		return StoryData.CATCH
 	if from == "ciudad_jubileo" and to == "ruta_203":
 		return StoryData.RIVALS
+	if from == "valle_eolico" and to == "central_eolica":
+		return StoryData.CENTRAL
+	if from == "ruta_205" and to == "bosque_vetusto":
+		return StoryData.BOSQUE
+	if from == "bosque_vetusto" and to == "ruta_205_norte":
+		return StoryData.LOOKER
 	return 0
+
+
+const LOCK_TEXT := {"central_eolica": "La puerta está cerrada con llave.",
+	"bosque_vetusto": "El paso al bosque está cerrado. Primero liberen la Central Eólica.",
+	"ruta_205_norte": "Vera los acompaña: acérquense los dos a la salida."}
 
 
 ## La casilla pedida o una vecina libre (por si el companero ya esta justo ahi). (-1, -1) si no hay.
@@ -778,7 +840,7 @@ func _build_snapshot() -> Dictionary:
 		var p: Dictionary = _players[id]
 		var pos: Vector2 = p["pos"]
 		var f: Vector2i = p["facing"]
-		snap[id] = [pos.x, pos.y, f.x, f.y, p["moving"], MapData.index_of(str(p["map"]))]
+		snap[id] = [pos.x, pos.y, f.x, f.y, p["moving"], MapData.index_of(str(p["map"])), _riding(p)]
 	return snap
 
 
@@ -792,7 +854,7 @@ func _apply_input(id: int, dir: Vector2i) -> void:
 	if not valid.has(dir):
 		return
 	var p: Dictionary = _players[id]
-	p["input"] = Vector2i.ZERO if (_session_of_peer(id) != null or _director.is_locked()) else dir
+	p["input"] = Vector2i.ZERO if (_busy(id) or _director.is_locked()) else dir
 
 
 # ---------------------------------------------------------------- combate (servidor)
@@ -801,7 +863,7 @@ func _check_encounter(dest: Vector2i, map_id: String, peer: int = 0) -> void:
 	if _players.size() < 2 or _world.is_empty() or _director.is_locked():
 		return
 	var solo: int = 0 if follower != 0 else peer
-	if (solo == 0 and not _sessions.is_empty()) or (solo != 0 and _session_of_peer(solo) != null):
+	if (solo == 0 and not (_sessions.is_empty() and _challenges.is_empty())) or (solo != 0 and _busy(solo)):
 		return
 	var m := MapData.get_map(map_id)
 	if not m.wild_tile(dest) or m.encounters.is_empty():
@@ -812,7 +874,8 @@ func _check_encounter(dest: Vector2i, map_id: String, peer: int = 0) -> void:
 	if _grace_steps > 0:
 		_grace_steps -= 1
 		return
-	if _encounter_rng.randf() < ENCOUNTER_CHANCE * (0.5 if m.theme == "cueva" else 1.0):
+	var rate := FieldAbilities.rate_mult(_leads([int(_slot_of_peer[solo])] if solo != 0 else [0, 1]))
+	if _encounter_rng.randf() < ENCOUNTER_CHANCE * rate * (0.5 if m.theme == "cueva" else 1.0):
 		_start_battle(map_id, solo, true)
 
 
@@ -828,19 +891,28 @@ func _start_battle(map_id: String = "", solo: int = 0, repel_check: bool = false
 		map_id = str((_players[peers.values()[0]] as Dictionary)["map"])
 	var m := MapData.get_map(map_id)
 	var enemies: Array = []
+	var leads := _leads(peers.keys())
 	for n in peers.size():
 		var e := m.pick_encounter(_encounter_rng.randf(), _encounter_rng.randf(), DayClock.stage(clock))
 		if e.is_empty():
 			e = {"species": "starly", "level": _encounter_rng.randi_range(2, 4)}
-		enemies.append(_with_item(e))
-	if repel_check and _repelled(peers, enemies):
+		e = FieldAbilities.shape(e, m.encounters_for(DayClock.stage(clock)), leads, _encounter_rng)
+		enemies.append(_with_item(e, leads))
+	if repel_check and (_repelled(peers, enemies) or FieldAbilities.scared(leads, enemies, _encounter_rng)):
 		return
-	_begin_battle(peers, enemies, true, false)
+	_announce_wild(peers, enemies)
+
+
+const GYMS := {"gym_roco": ["gym_1", "gym_2", "gym_3"], "gym_gardenia": ["gv_1", "gv_2", "gv_3"]}
+## entrenador -> combate que hay que haber ganado antes
+const TRAINER_NEEDS := {"gym_gardenia": "gym_roco", "gal_jupiter": "gym_gardenia"}
+const NEED_TEXT := {"gym_roco": "Primero consigan la Medalla Lignito.", "gym_gardenia": "Vuelvan con la Medalla Bosque."}
 
 
 ## Combate contra un entrenador del mapa. Individual salvo que un jugador siga al otro.
-func _start_trainer_battle(peer: int, id: String) -> bool:
-	var team := TrainerData.team_of(id)
+## `npc`: posicion del personaje en el mapa del jugador (-1 = sin presentacion). `seen`: te vio y se acerca.
+func _start_trainer_battle(peer: int, id: String, npc: int = -1, seen: bool = false, boost: int = 0) -> bool:
+	var team := TrainerData.team_of(id, boost)
 	if _world.is_empty() or _director.is_locked() or team.is_empty():
 		return false
 	var data := TrainerData.get_trainer(id)
@@ -853,14 +925,29 @@ func _start_trainer_battle(peer: int, id: String) -> bool:
 	if id == "gym_roco" and _director.step < StoryData.GYM:
 		_send(peer, "_c_notice", ["El líder no está. Dicen que bajó a la mina."])
 		return false
-	if id == "gym_roco" and not _gym_cleared():
+	if id == "gym_gardenia" and _director.step < StoryData.GYM2:
+		_send(peer, "_c_notice", ["La líder todavía no recibe retadores."])
+		return false
+	if GYMS.has(id) and not _gym_cleared(id):
 		_send(peer, "_c_notice", ["Primero venzan a los tres entrenadores del gimnasio."])
+		return false
+	var need: String = TRAINER_NEEDS.get(id, "")
+	if need != "" and not WorldSave.has_beaten(_world, int(_slot_of_peer[peer]), need):
+		_send(peer, "_c_notice", [NEED_TEXT[need]])
 		return false
 	var peers := _peers_for(0 if double or follower != 0 else peer)
 	if peers.is_empty():
 		return false
-	_begin_battle(peers, team, false, false, false, id)
+	_announce_trainer(peer, peers, team, id, npc, seen)
 	return true
+
+
+## Niveles de mas en una revancha, segun las medallas. 0 = no hay revancha ahora.
+func _rematch_boost(peer: int, id: String) -> int:
+	var slot := int(_slot_of_peer.get(peer, 0))
+	if not WorldSave.rematch_ready(_world, slot, id):
+		return 0
+	return 10 if WorldSave.has_beaten(_world, slot, "gym_gardenia") else 4
 
 
 ## Ya no le queda nada que pelear a nadie de los que combatirian.
@@ -872,8 +959,8 @@ func _trainer_done(peer: int, id: String) -> bool:
 	return true
 
 
-func _gym_cleared() -> bool:
-	for id in ["gym_1", "gym_2", "gym_3"]:
+func _gym_cleared(leader: String) -> bool:
+	for id in GYMS[leader]:
 		for slot in 2:
 			if not WorldSave.has_beaten(_world, slot, id):
 				return false
@@ -893,23 +980,132 @@ func _sees(m: MapDef, npc: Dictionary, target: Vector2i) -> bool:
 
 ## El jugador acaba de dar un paso: algun entrenador lo ve?
 func _check_trainers(peer: int) -> bool:
-	if _world.is_empty() or _director.is_locked() or _session_of_peer(peer) != null:
+	if _world.is_empty() or _director.is_locked() or _busy(peer):
 		return false
 	var p: Dictionary = _players[peer]
 	var m := MapData.get_map(str(p["map"]))
 	var slot := int(_slot_of_peer.get(peer, 0))
-	for npc in m.npcs:
-		if not (npc as Dictionary).has("trainer"):
+	for ni in m.npcs.size():
+		var npc: Dictionary = m.npcs[ni]
+		if not npc.has("trainer"):
 			continue
 		var id := str(npc["trainer"])
 		var key := "%d:%s" % [slot, id]
 		if not _sees(m, npc, p["tile"]):
 			_ignored.erase(key)
 		elif not _ignored.has(key) and not _trainer_done(peer, id):
-			if _start_trainer_battle(peer, id):
+			if _start_trainer_battle(peer, id, ni, true):
 				return true
 			_ignored[key] = true      # no repetir el aviso en cada paso
 	return false
+
+
+# ---------------------------------------------------------------- presentacion del combate
+
+func _challenge_of(peer: int) -> Dictionary:
+	for c in _challenges:
+		if (c["peers"] as Dictionary).values().has(peer):
+			return c
+	return {}
+
+
+## En combate o a punto de empezarlo: no se mueve ni hace otra cosa.
+func _busy(peer: int) -> bool:
+	return _session_of_peer(peer) != null or not _challenge_of(peer).is_empty()
+
+
+func _announce_wild(peers: Dictionary, enemies: Array) -> void:
+	_announce(peers, [peers, enemies, true, false, false, ""], {"wild": true}, WILD_INTRO_MS, false)
+
+
+func _announce_trainer(peer: int, peers: Dictionary, team: Array, id: String, ni: int, seen: bool) -> void:
+	var args: Array = [peers, team, false, false, false, id]
+	var p: Dictionary = _players[peer]
+	var m := MapData.get_map(str(p["map"]))
+	if ni < 0 or ni >= m.npcs.size():
+		_begin_battle.callv(args)
+		return
+	var npc: Dictionary = m.npcs[ni]
+	var data := TrainerData.get_trainer(id)
+	var toward: Vector2i = npc["facing"] if seen else -(p["facing"] as Vector2i)
+	var steps := 0
+	if seen:
+		var gap: Vector2i = (p["to"] if p["moving"] else p["tile"]) - (npc["tile"] as Vector2i)
+		steps = maxi(0, absi(gap.x) + absi(gap.y) - 1)
+		p["facing"] = -toward
+	_announce(peers, args, {"wild": false, "map": m.id, "npc": ni, "steps": steps, "face": toward, "seen": seen,
+		"speaker": str(data.get("name", "")), "text": str(data.get("intro", ""))}, TRAINER_INTRO_MS, true)
+
+
+## Detiene a los jugadores, les muestra la presentacion y deja el combate en espera.
+func _announce(peers: Dictionary, args: Array, info: Dictionary, wait_ms: int, needs_ack: bool) -> void:
+	if not intro_enabled:
+		_begin_battle.callv(args)
+		return
+	_cancel_trade("Intercambio cancelado.")
+	_duel = {}
+	var waiting := {}
+	for peer in peers.values():
+		var p: Dictionary = _players[peer]
+		p["input"] = Vector2i.ZERO
+		if p["moving"]:
+			_place_player(p, str(p["map"]), p["to"], p["facing"])
+		if needs_ack:
+			waiting[peer] = true
+	_challenges.append({"peers": peers, "waiting": waiting, "until_ms": Time.get_ticks_msec() + wait_ms, "args": args})
+	for peer in peers.values():
+		_send(int(peer), "_c_encounter_intro", [info])
+
+
+func _challenge_go(c: Dictionary) -> void:
+	_challenges.erase(c)
+	for peer in (c["peers"] as Dictionary).values():
+		if not _players.has(peer) or _session_of_peer(peer) != null:
+			return
+	_begin_battle.callv(c["args"])
+
+
+func _server_intro_done(peer: int) -> void:
+	var c := _challenge_of(peer)
+	if c.is_empty() or not (c["waiting"] as Dictionary).erase(peer):
+		return
+	if (c["waiting"] as Dictionary).is_empty():
+		_challenge_go(c)
+
+
+func _cancel_challenges(gone: int) -> void:
+	for c in _challenges.duplicate():
+		if (c["peers"] as Dictionary).values().has(gone):
+			_challenges.erase(c)
+			for peer in (c["peers"] as Dictionary).values():
+				if int(peer) != gone:
+					_send(int(peer), "_c_intro_cancel", [])
+
+
+## El jugador cerro el dialogo del entrenador.
+func notify_intro_done() -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		_server_intro_done(1)
+	else:
+		_s_intro_done.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_intro_done() -> void:
+	if multiplayer.is_server():
+		_server_intro_done(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_encounter_intro(info: Dictionary) -> void:
+	encounter_intro.emit(info)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_intro_cancel() -> void:
+	intro_cancelled.emit()
 
 
 ## {puesto: peer} de quienes combaten, o {} si alguno no puede.
@@ -917,7 +1113,7 @@ func _peers_for(solo: int) -> Dictionary:
 	var out := {}
 	var ids: Array = [solo] if solo != 0 else _players.keys()
 	for id in ids:
-		if not _players.has(id) or _session_of_peer(id) != null or not WorldSave.has_team(_world, int(_slot_of_peer[id])):
+		if not _players.has(id) or _busy(id) or not WorldSave.has_team(_world, int(_slot_of_peer[id])):
 			return {}
 		out[int(_slot_of_peer[id])] = id
 	if solo == 0 and out.size() < 2:
@@ -943,24 +1139,41 @@ func _begin_battle(peers: Dictionary, enemies: Array, wild: bool, story: bool, p
 	var potions: Array = [{}, {}]
 	var room: Array = [false, false]
 	var here := MapData.get_map(str((_players[peers.values()[0]] as Dictionary)["map"]))
+	session.map_id = here.id
 	for slot in peers:
 		for id in BattleEngine.ITEM_IDS:
 			potions[slot][id] = WorldSave.item_count(_world, int(slot), id)
 		room[slot] = WorldSave.has_room(_world, int(slot))
 		for e in enemies:
 			WorldSave.add_to_list(_world, int(slot), "seen", str(e["species"]))
-	session.engine.setup(_encounter_rng.randi(), team, enemies, {"items": potions, "room": room, "dark": DayClock.stage(clock) == 2 or here.theme == "cueva", "protect_players": protect, "wild": wild,
-		"enemy_active": peers.size(), "smart": trainer != "", "balls": [WorldSave.balls(_world, 0), WorldSave.balls(_world, 1)]})
+	session.engine.setup(_encounter_rng.randi(), team, enemies, {"sync_nature": _sync_nature(team), "items": potions, "room": room, "dark": DayClock.stage(clock) == 2 or here.theme == "cueva", "protect_players": protect, "wild": wild,
+		"enemy_active": peers.size(), "smart": not wild and not (protect and enemies.all(func(e): return str((e as Dictionary)["species"]) == "starly")),
+		"boss": story or bool(TrainerData.get_trainer(trainer).get("double", false)),
+		"fishing": enemies.any(func(e): return (e as Dictionary).get("fished", false)),
+		"caught": [((_world["slots"] as Array)[0] as Dictionary).get("caught", []), ((_world["slots"] as Array)[1] as Dictionary).get("caught", [])], "balls": [WorldSave.balls(_world, 0), WorldSave.balls(_world, 1)]})
 	session.deadline_ms = Time.get_ticks_msec() + int((TURN_SECONDS + 3.0) * 1000.0)
 	_sessions.append(session)
 	_send_session(session, "_c_battle_start", [{
 		"mons": session.engine.public_state(),
+		"party": session.engine.party(1),
 		"peers": peers,
 		"deadline": TURN_SECONDS,
 		"wild": wild,
 		"balls": _usable_balls(session),
 		"trainer": _trainer_intro(trainer),
 	}])
+
+
+## Sincronia: si el primero de un jugador la tiene, los salvajes pueden salir con su naturaleza.
+func _sync_nature(team: Array) -> int:
+	for specs in team:
+		for spec in specs:
+			if int((spec as Dictionary).get("hp", 1)) <= 0:
+				continue
+			if BattleData.ability_of(str(spec["species"]), int(spec.get("ab", 0))) == "synchronize" and spec.has("nat"):
+				return int(spec["nat"])
+			break      # solo cuenta el primero en pie
+	return -1
 
 
 func _trainer_intro(id: String) -> String:
@@ -995,6 +1208,17 @@ func _server_receive_choice(peer: int, slot: int, target: int) -> void:
 	# Con el companero desconectado la eleccion queda guardada, pero el turno no se resuelve hasta que vuelva.
 	if _all_choices_in(session) and not session.paused:
 		_resolve_battle_turn(session)
+
+
+func _server_cancel_choice(peer: int) -> void:
+	var session := _session_of_peer(peer)
+	if session == null or session.engine.over or session.pvp:
+		return
+	var idx := int(session.peers.find_key(peer))
+	# Si el turno ya se resolvio no queda ninguna eleccion que borrar.
+	if not session.choices.erase(idx):
+		return
+	_send_session(session, "_c_battle_unlocked", [idx])
 
 
 func _all_choices_in(session: Session) -> bool:
@@ -1035,20 +1259,36 @@ func _resolve_battle_turn(session: Session) -> void:
 	_write_back(session)
 	for c in engine.captured:
 		WorldSave.add_to_list(_world, int(c["owner"]), "caught", str(c["species"]))
+		c["met"] = session.map_id
+		c["ml"] = int(c["level"])
 		var box := WorldSave.add_caught(_world, int(c["owner"]), str(c["species"]), int(c["level"]), c)
-		if box > 0:
-			events.append({"t": "msg", "text": "%s fue enviado al PC (caja %d)." % [BattleData.species_name(str(c["species"])), box]})
+		if box >= 0:
+			var list: Array = WorldSave.slot_data(_world, int(c["owner"]))["team"] if box == 0 else WorldSave.boxes(_world, int(c["owner"]))[box - 1]
+			var cid := "%d_%d" % [Time.get_ticks_usec(), list.size()]
+			(list.back() as Dictionary)["cid"] = cid
+			if session.peers.has(int(c["owner"])):
+				_send(int(session.peers[int(c["owner"])]), "_c_caught", [cid])
 		_dirty = true
 	engine.captured = []
+	var new_learn := false
+	for i in session.peers:
+		new_learn = new_learn or (WorldSave.slot_data(_world, int(i))["team"] as Array).any(func(m): return (m as Dictionary).has("learn"))
+	if new_learn and not is_over:
+		_server_broadcast_roster()     # para preguntar el ataque en el momento
 	if is_over and str(engine.result) == "win":
 		_reward_battle(session, events)
 	if is_over:
 		_finish_growth(session, events, str(engine.result) == "win")
+		for i in session.peers:
+			for mon in WorldSave.slot_data(_world, int(i))["team"]:
+				if FieldAbilities.ability(mon) == "natural_cure":
+					(mon as Dictionary).erase("status")
 	var info := {
 		"balls": _usable_balls(session),
 		"events": events,
 		"hps": engine.hp_list(),
 		"states": engine.states(),
+		"party": engine.party(1),
 		"turn": engine.turn,
 		"over": is_over,
 		"result": engine.result,
@@ -1110,7 +1350,9 @@ func _write_back(session: Session) -> void:
 			if not spent.is_empty():
 				saved["pp"] = spent
 			if int(m["hp"]) < int(m["max_hp"]):
-				saved["hp"] = int(m["hp"])
+				# Se guarda lo que le falta: los EV ganados pueden haber subido sus PS maximos.
+				var full := WorldSave.max_hp(saved)
+				saved["hp"] = 0 if int(m["hp"]) <= 0 else clampi(full - (int(m["max_hp"]) - int(m["hp"])), 1, full)
 			if str(m["status"]) != "" and int(m["hp"]) > 0:
 				saved["status"] = str(m["status"])
 	_dirty = true
@@ -1129,6 +1371,10 @@ func _after_battle(session: Session, won: bool) -> void:
 			for e in TrainerData.team_of(session.trainer):
 				top = maxi(top, int(e["level"]))
 			WorldSave.add_money(_world, slot, top * 40)
+		if _director.step == StoryData.IN_FOREST and _players.has(peer) and str((_players[peer] as Dictionary)["map"]) == "bosque_vetusto" \
+				and not WorldSave.team_down(_world, slot):
+			WorldSave.heal_team(_world, slot)
+			_send(peer, "_c_notice", ["Vera curó a tus Pokémon."])
 		if WorldSave.team_down(_world, slot) and _players.has(peer):
 			WorldSave.heal_team(_world, slot)
 			WorldSave.add_money(_world, slot, -WorldSave.money(_world, slot) / 10)
@@ -1143,33 +1389,52 @@ func _after_battle(session: Session, won: bool) -> void:
 		_director.step = StoryData.BADGE
 		WorldSave.set_story_step(_world, StoryData.BADGE)
 		_story_broadcast()
+	if won and session.trainer == "gym_gardenia":
+		WorldSave.ensure_traits(_world)     # entrega la MT86 junto con la medalla
 
 
 ## La experiencia se reparte en el momento en que cae (o se atrapa) cada rival, entre los Pokemon de
 ## cada jugador que combatieron y siguen en pie.
 func _on_foe_down(foe: Dictionary, session: Session) -> void:
 	var engine := session.engine
-	var total := int((BattleData.SPECIES[str(foe["species"])] as Dictionary)["exp"]) * int(foe["level"]) / 7
+	var data: Dictionary = BattleData.SPECIES[str(foe["species"])]
+	var total := int(data["exp"]) * int(foe["level"]) / 7
 	if session.trainer != "":
 		total = total * 3 / 2
-	if session.xp_goal > 0:
-		var from := StoryData.STARTER_LEVEL
-		total = maxi(total, (session.xp_goal * session.xp_goal * session.xp_goal - from * from * from + 1) / 2)
 	for i in session.peers:
 		var fought := engine.participants(int(i))
 		for k in fought:
+			_battle_evs(session, int(i), int(k), data["ev"])
 			_battle_xp(session, int(i), int(k), maxi(1, total / fought.size()))
 		# Repartir Exp: quien lo lleva se queda con la mitad.
 		var team: Array = WorldSave.slot_data(_world, int(i))["team"]
 		for k in team.size():
 			var holder: Dictionary = team[k]
 			if str(holder.get("item", "")) == "exp_share" and int(holder.get("hp", 1)) > 0 and not fought.has(k):
+				_battle_evs(session, int(i), k, data["ev"])
 				_battle_xp(session, int(i), k, maxi(1, total / 2))
+
+
+## Todos los que ganan experiencia se llevan los EV completos del rival (el Brazal Firme los duplica).
+func _battle_evs(_session: Session, slot: int, index: int, yields: Array) -> void:
+	var mon: Dictionary = WorldSave.slot_data(_world, slot)["team"][index]
+	var gain := yields.duplicate()
+	if str(mon.get("item", "")) == MonStats.BRACE:
+		for k in 6:
+			gain[k] = int(gain[k]) * 2
+	MonStats.add_evs(mon, gain)
 
 
 func _battle_xp(session: Session, slot: int, index: int, amount: int) -> void:
 	var mon: Dictionary = WorldSave.slot_data(_world, slot)["team"][index]
 	var level := int(mon["level"])
+	if session.xp_goal > 0:      # combate de la historia: al vencer a los dos rivales se llega a ese nivel
+		var sp := str(mon["species"])
+		var need := MonStats.xp_for(sp, session.xp_goal) - MonStats.xp_for(sp, StoryData.STARTER_LEVEL)
+		amount = maxi(amount, (need + 1) / 2)
+	# Un Pokemon recibido en intercambio aprende mas rapido.
+	if mon.has("ot") and int(mon["ot"]) != WorldSave.trainer_id(_world, slot):
+		amount = amount * 3 / 2
 	var texts := WorldSave.grant_xp(_world, slot, amount, index, DayClock.stage(clock) == 2, true)
 	if texts.is_empty():
 		return
@@ -1178,7 +1443,8 @@ func _battle_xp(session: Session, slot: int, index: int, amount: int) -> void:
 	for text in texts:
 		session.engine._msg("%s: %s" % [str((_world["slots"][slot] as Dictionary)["name"]), text])
 	if int(mon["level"]) > level:
-		session.engine.level_up(slot, index, int(mon["level"]), mon.get("moves", []))
+		session.engine.level_up(slot, index, int(mon["level"]), mon.get("moves", []), MonStats.evs_of(mon))
+	session.engine.set_xp_ratio(slot, index, MonStats.xp_ratio(mon))
 
 
 func _finish_growth(session: Session, events: Array, won: bool) -> void:
@@ -1198,15 +1464,14 @@ func _has_pokedex(slot: int) -> bool:
 func _reward_battle(session: Session, events: Array) -> void:
 	if session.trainer == "gym_roco":
 		events.append({"t": "msg", "text": "¡Reciben la Medalla Lignito!"})
+	if session.trainer == "gym_gardenia":
+		events.append({"t": "msg", "text": "¡Reciben la Medalla Bosque y la MT86!"})
 	for i in session.peers:
-		for k in session.engine.participants(int(i)):
-			var mon: Dictionary = WorldSave.slot_data(_world, int(i))["team"][int(k)]
-			if BattleData.ability_of(str(mon["species"]), int(mon.get("ab", 0))) == "pickup" and _encounter_rng.randi_range(1, 10) == 1:
-				var found: String = ["potion", "antidote", "repel", "escape_rope", "ball"][_encounter_rng.randi_range(0, 4)]
+		for mon in WorldSave.slot_data(_world, int(i))["team"]:
+			var found := FieldAbilities.found_item(mon, _encounter_rng)
+			if found != "":
 				WorldSave.add_item(_world, int(i), found, 1)
 				events.append({"t": "msg", "text": "%s encontró %s." % [BattleData.species_name(str(mon["species"])), ItemData.item_name(found)]})
-		if session.engine.wild and _has_pokedex(int(i)) and WorldSave.balls(_world, i) < WorldSave.MIN_BALLS:
-			WorldSave.set_balls(_world, i, WorldSave.balls(_world, i) + 1)
 
 
 func request_set_lead(index: int) -> void:
@@ -1221,7 +1486,7 @@ func request_set_lead(index: int) -> void:
 func _server_set_lead(peer: int, index: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null or _director.is_locked():
+	if _world.is_empty() or not _players.has(peer) or _busy(peer) or _director.is_locked():
 		return
 	if WorldSave.set_lead(_world, int((_players[peer] as Dictionary)["slot"]), index):
 		_dirty = true
@@ -1285,10 +1550,52 @@ func _species_label(id: String) -> String:
 	return BattleData.species_name(id) if BattleData.has_species(id) else "un Pokémon"
 
 
+func request_menu(action: String, text: String = "") -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		Life.act(self, 1, action, text)
+	else:
+		_s_menu.rpc_id(1, action, text)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_menu(action: String, text: String) -> void:
+	if multiplayer.is_server():
+		Life.act(self, multiplayer.get_remote_sender_id(), action.left(64), text.left(32))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_menu(menu: Dictionary) -> void:
+	menu_received.emit(menu)
+
+
+@rpc("authority", "call_local", "reliable")
+func _c_life(pub: Dictionary) -> void:
+	life_state = pub
+	life_changed.emit()
+
+
 func _server_interact(peer: int) -> void:
+	# Siguiendose, lo que uno habla, recibe o recoge vale para los dos.
+	var other := _partner_of(peer)
+	_shared = other if follower != 0 and other != 0 and not _busy(other) else 0
+	_interact_as(peer)
+	_shared = 0
+
+
+## Puestos que reciben lo que consigue `peer`.
+func _share_slots(peer: int) -> Array:
+	var out: Array = [int(_slot_of_peer[peer])]
+	if _shared != 0 and _shared != peer and _slot_of_peer.has(_shared):
+		out.append(int(_slot_of_peer[_shared]))
+	return out
+
+
+func _interact_as(peer: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null or _director.is_locked():
+	if _world.is_empty() or not _players.has(peer) or _busy(peer) or _director.is_locked():
 		return
 	var p: Dictionary = _players[peer]
 	if p["moving"]:
@@ -1300,7 +1607,7 @@ func _server_interact(peer: int) -> void:
 	var names := _dialog_names(peer)
 	var other := _partner_of(peer)
 	if other != 0 and str((_players[other] as Dictionary)["map"]) == str(p["map"]) and (_players[other] as Dictionary)["tile"] == target:
-		if follower == 0 and _session_of_peer(other) == null:
+		if follower == 0 and not _busy(other):
 			_send(peer, "_c_player_menu", [str((_players[other] as Dictionary)["name"])])
 		return
 	if m.signs.has(target):
@@ -1309,15 +1616,22 @@ func _server_interact(peer: int) -> void:
 	var ni := m.npc_index_at(target, _ctx())
 	if ni < 0 and m.tile_at(target) == "C":
 		ni = m.npc_index_at(target + facing, _ctx())      # atender a traves del mostrador
+	if ni < 0 and Life.interact(self, peer, m.id, target, ""):
+		return
 	if ni >= 0:
 		var n: Dictionary = m.npcs[ni]
-		if n.has("trainer") and not _trainer_done(peer, str(n["trainer"])) and _start_trainer_battle(peer, str(n["trainer"])):
+		if Life.interact(self, peer, m.id, target, str(n["name"])):
+			return
+		if n.has("trainer") and ((not _trainer_done(peer, str(n["trainer"])) and _start_trainer_battle(peer, str(n["trainer"]), ni)) \
+				or (_rematch_boost(peer, str(n["trainer"])) > 0 and _start_trainer_battle(peer, str(n["trainer"]), ni, false, _rematch_boost(peer, str(n["trainer"]))))):
 			return
 		var slot := int(_slot_of_peer[peer])
 		if _try_trade(peer, m.id, str(n["name"]), -facing, ni) or _try_gift(peer, m.id, str(n["name"]), -facing, ni):
 			return
 		if str(n["name"]).begins_with("Enfermera") or str(n["name"]) == "Mamá" or str(n["name"]) == "Papá":
 			_server_heal(peer, m.id)
+			if _shared != 0:
+				_server_heal(_shared, m.id)
 			_send_dialog(peer, str(n["name"]), "¡Listo! Tus Pokémon están como nuevos.", -facing, ni)
 			return
 		if str(n["sprite"]) == "pc":
@@ -1331,7 +1645,8 @@ func _server_interact(peer: int) -> void:
 			return
 		var text := m.npc_text(ni, _director.step)
 		if _director.step == StoryData.POKETCH and m.id == "ciudad_jubileo" and StoryData.COUPON_NPCS.has(str(n["name"])):
-			WorldSave.add_to_list(_world, slot, "coupons", str(n["name"]))
+			for s in _share_slots(peer):
+				WorldSave.add_to_list(_world, s, "coupons", str(n["name"]))
 			_dirty = true
 			text = "Toma tu cupón.\nLlevas %d de %d." % [(WorldSave.slot_data(_world, slot)["coupons"] as Array).size(), StoryData.COUPON_NPCS.size()]
 		if text != "":
@@ -1382,12 +1697,71 @@ func request_learn(index: int, move: String, forget: int) -> void:
 func _server_learn(peer: int, index: int, move: String, forget: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null:
+	if _world.is_empty() or not _players.has(peer):
+		return
+	var session := _session_of_peer(peer)
+	if (session == null and _busy(peer)) or (session != null and (session.pvp or session.engine.over)):
 		return
 	if WorldSave.learn_move(_world, int(_slot_of_peer[peer]), index, move, forget):
+		if session != null and forget >= 0:
+			var side := int(session.peers.find_key(peer))
+			if session.engine.replace_move(side, index, forget, move):
+				_send(peer, "_c_battle_moves", [side, session.engine.public_mon(side), session.engine.state_of(side)])
 		_dirty = true
 		_save_now()
 		_server_broadcast_roster()
+
+
+## op: "order" [a, b] · "moves" [donde, caja, pos, a, b] · "nick" [donde, caja, pos, texto] ·
+## "release" [donde, caja, pos, especie]
+func request_team(op: String, args: Array) -> void:
+	if not Net.active:
+		return
+	if multiplayer.is_server():
+		_server_team(1, op, args)
+	else:
+		_s_team.rpc_id(1, op, args)
+
+
+func _server_team(peer: int, op: String, args: Array) -> void:
+	if not _trade.is_empty():
+		return
+	if _world.is_empty() or not _players.has(peer) or _busy(peer):
+		return
+	var slot := int(_slot_of_peer[peer])
+	var ok := false
+	if op == "caught" and args.size() == 3:
+		ok = not _director.is_locked() and WorldSave.place_caught(_world, slot, str(args[0]), bool(args[1]), int(args[2]))
+		if not ok:
+			_send(peer, "_c_notice", ["No se pudo mover."])
+	elif op == "evolve" and args.size() == 2:
+		ok = not WorldSave.finish_evolution(_world, slot, int(args[0]), bool(args[1])).is_empty() or not bool(args[1])
+	elif op == "evo_seen" and args.size() == 1:
+		var team: Array = WorldSave.slot_data(_world, slot)["team"]
+		if int(args[0]) >= 0 and int(args[0]) < team.size():
+			ok = (team[int(args[0])] as Dictionary).erase("evofx")
+	elif op == "order" and args.size() == 2:
+		ok = not _director.is_locked() and WorldSave.swap_order(WorldSave.slot_data(_world, slot)["team"], int(args[0]), int(args[1]))
+	elif op == "moves" and args.size() == 5:
+		ok = WorldSave.swap_moves(_world, slot, str(args[0]), int(args[1]), int(args[2]), int(args[3]), int(args[4]))
+	elif op == "nick" and args.size() == 4:
+		ok = WorldSave.set_nick(_world, slot, str(args[0]), int(args[1]), int(args[2]), str(args[3]).left(12))
+	elif op == "release" and args.size() == 4:
+		if not str((_players[peer] as Dictionary)["map"]).begins_with("centro") or _director.is_locked():
+			return
+		ok = WorldSave.release(_world, slot, str(args[0]), int(args[1]), int(args[2]), str(args[3]))
+		if not ok:
+			_send(peer, "_c_notice", ["No puedes liberar a tu último Pokémon en pie."])
+	if ok:
+		_dirty = true
+		_save_now()
+		_server_broadcast_roster()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_team(op: String, args: Array) -> void:
+	if multiplayer.is_server():
+		_server_team(multiplayer.get_remote_sender_id(), op.left(10), args.slice(0, 5))
 
 
 ## deposit: a = posicion en el equipo, b = caja. Si no: a = caja, b = posicion en la caja.
@@ -1403,7 +1777,7 @@ func request_pc(deposit: bool, a: int, b: int) -> void:
 func _server_pc(peer: int, deposit: bool, a: int, b: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null or _director.is_locked():
+	if _world.is_empty() or not _players.has(peer) or _busy(peer) or _director.is_locked():
 		return
 	if not str((_players[peer] as Dictionary)["map"]).begins_with("centro"):
 		return
@@ -1436,15 +1810,43 @@ func _s_pc(deposit: bool, a: int, b: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _c_battle_moves(idx: int, mon: Dictionary, state: Dictionary) -> void:
+	battle_moves.emit(idx, mon, state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_partner_waits(map_id: String) -> void:
+	partner_waits.emit(map_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_caught(cid: String) -> void:
+	mon_caught.emit(cid)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _c_pc_open() -> void:
 	pc_open.emit()
 
 
 # ---------------------------------------------------------------- objetos
 
-func _with_item(e: Dictionary) -> Dictionary:
+## Primer Pokemon de cada puesto (para las habilidades de campo).
+func _leads(slots: Array) -> Array:
+	var out: Array = []
+	for slot in slots:
+		var team: Array = WorldSave.slot_data(_world, int(slot)).get("team", [])
+		if not team.is_empty():
+			out.append(team[0])
+	return out
+
+
+func _with_item(e: Dictionary, leads: Array = []) -> Dictionary:
 	var out := e.duplicate()
+	out["sh"] = WorldSave.roll_shiny()
 	var id := ItemData.wild_item(str(e["species"]), _encounter_rng.randi_range(0, 99))
+	if id == "" and FieldAbilities.more_items(leads):
+		id = ItemData.wild_item(str(e["species"]), _encounter_rng.randi_range(0, 99))
 	if id != "":
 		out["item"] = id
 	return out
@@ -1466,6 +1868,9 @@ func _count_step(peer: int) -> void:
 		return
 	var data := WorldSave.slot_data(_world, int(_slot_of_peer[peer]))
 	data["steps"] = int(data.get("steps", 0)) + 1
+	_egg_step(peer, data)
+	if int(data["steps"]) % 4 == 0:
+		_poison_step(peer, data["team"])
 	if int(data["steps"]) % 64 == 0:
 		for m in data["team"]:
 			WorldSave.add_friendship(m, 1)
@@ -1473,6 +1878,42 @@ func _count_step(peer: int) -> void:
 		data["repel"] = int(data["repel"]) - 1
 		if int(data["repel"]) == 0:
 			_send(peer, "_c_notice", ["El efecto del Repelente se acabó."])
+
+
+## El Huevo de Togepi: Cuerpo Llama o Escudo Magma en el equipo lo hacen eclosionar el doble de rapido.
+func _egg_step(peer: int, data: Dictionary) -> void:
+	if int(data.get("egg", 0)) <= 0:
+		return
+	var warm: bool = (data["team"] as Array).any(func(m): return ["flame_body", "magma_armor"].has(BattleData.ability_of(str(m["species"]), int(m.get("ab", 0)))))
+	data["egg"] = int(data["egg"]) - (2 if warm else 1)
+	if int(data["egg"]) > 0:
+		return
+	data.erase("egg")
+	(data.get("keys", []) as Array).erase("huevo")
+	var slot := int(_slot_of_peer[peer])
+	WorldSave.add_caught(_world, slot, "togepi", 1, {"met": "Huevo"})
+	_dirty = true
+	_send(peer, "_c_notice", ["¡El Huevo eclosionó! Ha nacido Togepi."])
+
+
+## Como en Platino: cada 4 pasos quita 1 PS; con 1 PS el veneno se pasa solo.
+func _poison_step(peer: int, team: Array) -> void:
+	var changed := false
+	for m in team:
+		if not ["psn", "tox"].has(str(m.get("status", ""))):
+			continue
+		var hp := int(m.get("hp", WorldSave.max_hp(m)))
+		if hp <= 0:
+			continue
+		hp = maxi(1, hp - 1)
+		m["hp"] = hp
+		changed = true
+		if hp == 1:
+			m.erase("status")
+			_send(peer, "_c_notice", ["%s resistió el veneno y se curó." % BattleData.species_name(str(m["species"]))])
+	if changed:
+		_dirty = true
+		_server_broadcast_roster()
 
 
 func _take(slot: int, id: String) -> void:
@@ -1483,7 +1924,32 @@ func _take(slot: int, id: String) -> void:
 
 
 ## Golpe Roca fuera de combate: hace falta la Medalla Lignito y un Pokemon del equipo que lo sepa.
+func _try_cut(peer: int, map_id: String, tile: Vector2i) -> bool:
+	var slot := int(_slot_of_peer[peer])
+	if WorldSave.rock_broken(_world, slot, map_id, tile):
+		return false
+	var user := ""
+	for m in WorldSave.slot_data(_world, slot)["team"]:
+		if (m.get("moves", []) as Array).has("cut"):
+			user = _species_label(str(m["species"]))
+			break
+	if user == "":
+		_send_dialog(peer, "", "Un arbolito bloquea el paso.\nUn Pokémon con Corte podría talarlo.", Vector2i.ZERO, -1)
+	elif not WorldSave.has_beaten(_world, slot, "gym_gardenia"):
+		_send_dialog(peer, "", "Necesitas la Medalla Bosque para usar Corte fuera de combate.", Vector2i.ZERO, -1)
+	else:
+		for c in WorldSave.TREES[map_id]:
+			for s in 2:
+				WorldSave.add_to_list(_world, s, "taken", WorldSave.rock_id(map_id, c))
+		_dirty = true
+		_server_broadcast_roster()
+		_send_dialog(peer, "", "¡%s usó Corte!" % user, Vector2i.ZERO, -1)
+	return true
+
+
 func _try_rock(peer: int, map_id: String, tile: Vector2i) -> bool:
+	if WorldSave.is_tree(map_id, tile):
+		return _try_cut(peer, map_id, tile)
 	var slot := int(_slot_of_peer[peer])
 	if not WorldSave.is_rock(map_id, tile) or WorldSave.rock_broken(_world, slot, map_id, tile):
 		return false
@@ -1508,12 +1974,15 @@ func _try_rock(peer: int, map_id: String, tile: Vector2i) -> bool:
 
 func _try_pickup(peer: int, map_id: String, tile: Vector2i) -> bool:
 	var g := WorldItems.ground_at(map_id, tile)
-	var slot := int(_slot_of_peer[peer])
-	if g.is_empty() or WorldSave.taken(_world, slot, str(g["id"])):
+	if g.is_empty():
+		return false
+	var slots := _share_slots(peer).filter(func(s): return not WorldSave.taken(_world, s, str(g["id"])))
+	if slots.is_empty():
 		return false
 	var item := str(g["item"])
-	WorldSave.add_item(_world, slot, item, 1)
-	_take(slot, str(g["id"]))
+	for s in slots:
+		WorldSave.add_item(_world, s, item, 1)
+		_take(s, str(g["id"]))
 	_send_dialog(peer, "", "¡Encontraste %s!" % ItemData.item_name(item), Vector2i.ZERO, -1)
 	return true
 
@@ -1521,19 +1990,28 @@ func _try_pickup(peer: int, map_id: String, tile: Vector2i) -> bool:
 func _try_gift(peer: int, map_id: String, npc: String, face: Vector2i, ni: int) -> bool:
 	var g := WorldItems.gift_of(map_id, npc)
 	var slot := int(_slot_of_peer[peer])
-	if g.is_empty() or WorldSave.taken(_world, slot, str(g["id"])) or _director.step < int(g.get("step", 0)):
+	if g.is_empty() or _director.step < int(g.get("step", 0)):
 		return false
+	var slots := _share_slots(peer).filter(func(s): return not WorldSave.taken(_world, s, str(g["id"])))
+	if slots.is_empty():
+		return false
+	if g.has("seen") and ((WorldSave.slot_data(_world, slot).get("seen", []) as Array).size() < int(g["seen"])):
+		_send_dialog(peer, npc, str(g["no"]), face, ni)
+		return true
 	if g.has("needs") and WorldSave.has_species_in_team(_world, slot, str(g["needs"])) < 0:
 		_send_dialog(peer, npc, str(g["no"]), face, ni)
 		return true
 	var got := ""
-	if g.has("key"):
-		WorldSave.add_to_list(_world, slot, "keys", str(g["key"]))
-		got = str(ItemData.KEY_ITEMS[g["key"]])
-	else:
-		WorldSave.add_item(_world, slot, str(g["item"]), 1)
-		got = ItemData.item_name(str(g["item"]))
-	_take(slot, str(g["id"]))
+	for sl in slots:
+		if g.has("key"):
+			if str(g["key"]) == "huevo":
+				WorldSave.slot_data(_world, sl)["egg"] = EGG_STEPS
+			WorldSave.add_to_list(_world, sl, "keys", str(g["key"]))
+			got = str(ItemData.KEY_ITEMS[g["key"]])
+		else:
+			WorldSave.add_item(_world, sl, str(g["item"]), 1)
+			got = ItemData.item_name(str(g["item"]))
+		_take(sl, str(g["id"]))
 	_send_dialog(peer, npc, "%s\nRecibiste %s." % [str(g["text"]), got], face, ni)
 	return true
 
@@ -1554,8 +2032,10 @@ func _lottery(peer: int, face: Vector2i, ni: int) -> void:
 		pages += "\nNo coincide ninguna cifra. ¡Suerte mañana!"
 	else:
 		var prize: String = WorldSave.LOTTERY_PRIZES[hits]
-		WorldSave.add_item(_world, slot, prize, 1)
-		_take(slot, flag)
+		for s in _share_slots(peer):
+			if not WorldSave.taken(_world, s, flag):
+				WorldSave.add_item(_world, s, prize, 1)
+				_take(s, flag)
 		pages += "\n¡Coinciden %d cifras!\nGanaste: %s." % [hits, ItemData.item_name(prize)]
 	_send_dialog(peer, "Felicidad", pages, face, ni)
 
@@ -1609,7 +2089,7 @@ func answer_duel(accept: bool) -> void:
 ## "" si pueden luchar ahora; si no, el motivo.
 func _duel_block(a: int, b: int) -> String:
 	if not _trade.is_empty() or follower != 0 or _director.is_locked() \
-			or _session_of_peer(a) != null or _session_of_peer(b) != null:
+			or _busy(a) or _busy(b):
 		return "Ahora no se puede."
 	var p: Dictionary = _players[a]
 	var q: Dictionary = _players[b]
@@ -1677,7 +2157,7 @@ func _begin_duel(doubles: bool) -> void:
 		var mons := session.engine.public_state()
 		if int(slot) == 1:
 			mons = _flip_list(mons)
-		_send(int(session.peers[slot]), "_c_battle_start", [{"mons": mons, "peers": session.peers, "deadline": TURN_SECONDS,
+		_send(int(session.peers[slot]), "_c_battle_start", [{"mons": mons, "party": session.engine.party(1 - int(slot)), "peers": session.peers, "deadline": TURN_SECONDS,
 			"wild": false, "pvp": true, "balls": [0, 0],
 			"trainer": "¡Duelo %s contra %s!" % ["doble" if doubles else "individual", str(names[1 - int(slot)])]}])
 
@@ -1736,6 +2216,9 @@ func _send_duel_update(session: Session, side: int, events: Array, result: Strin
 	var shown: Array = events.duplicate(true)
 	var hps := engine.hp_list()
 	var states := engine.states()
+	for ev in shown:
+		if (ev as Dictionary).has("party") and int(ev["party_team"]) == side:
+			ev.erase("party")
 	if side == 1:
 		hps = _flip_list(hps)
 		states = _flip_list(states)
@@ -1748,6 +2231,7 @@ func _send_duel_update(session: Session, side: int, events: Array, result: Strin
 		elif result == "lose":
 			result = "win"
 	_send(int(session.peers[side]), "_c_battle_update", [{"balls": [0, 0], "events": shown, "hps": hps, "states": states,
+		"party": engine.party(1 - side),
 		"turn": engine.turn, "over": engine.over, "result": result, "deadline": TURN_SECONDS}])
 
 
@@ -1856,7 +2340,7 @@ func _server_trade(peer: int, action: String, index: int) -> void:
 func _trade_open(peer: int) -> void:
 	var other := _partner_of(peer)
 	if not _trade.is_empty() or other == 0 or follower != 0 or _director.is_locked() \
-			or _session_of_peer(peer) != null or _session_of_peer(other) != null:
+			or _busy(peer) or _busy(other):
 		return
 	var p: Dictionary = _players[peer]
 	var q: Dictionary = _players[other]
@@ -1920,7 +2404,7 @@ func request_item(action: String, id: String, index: int) -> void:
 func _server_item(peer: int, action: String, id: String, index: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null or _director.is_locked():
+	if _world.is_empty() or not _players.has(peer) or _busy(peer) or _director.is_locked():
 		return
 	var slot := int(_slot_of_peer[peer])
 	var p: Dictionary = _players[peer]
@@ -1932,6 +2416,9 @@ func _server_item(peer: int, action: String, id: String, index: int) -> void:
 			ok = WorldSave.take_item(_world, slot, index)
 		"sell":
 			ok = str(p["map"]).begins_with("tienda") and WorldSave.sell_item(_world, slot, id)
+			for n in clampi(index, 1, 99) - 1:       # index = cuantos vender
+				if not ok or not WorldSave.sell_item(_world, slot, id):
+					break
 		"ppup":       # index = posicion + 10 * ataque
 			ok = index >= 0 and WorldSave.use_pp_up(_world, slot, index % 10, index / 10)
 			if ok:
@@ -1980,8 +2467,24 @@ func _use_field(peer: int, slot: int, id: String) -> bool:
 					_send(peer, "_c_notice", ["Saliste de la cueva."])
 					return true
 		return false
-	if id == "old_rod" and (data.get("keys", []) as Array).has("old_rod"):
-		_fish(peer)
+	if id == "bicycle" and (data.get("keys", []) as Array).has(id):
+		if MapData.get_map(str(p["map"])).kind != "exterior":
+			_send(peer, "_c_notice", ["Aquí no se puede usar la Bicicleta."])
+			return false
+		p["bike"] = not bool(p.get("bike", false))
+		return true
+	if id == "huevo" and int(data.get("egg", 0)) > 0:
+		_send(peer, "_c_notice", ["Se oyen ruidos dentro. Falta poco." if int(data["egg"]) < EGG_STEPS / 4 else "Todavía le falta. Sigue caminando."])
+		return true
+	if id == "vs_seeker" and (data.get("keys", []) as Array).has(id):
+		var ready := 0
+		for n in MapData.get_map(str(p["map"])).npcs:
+			if (n as Dictionary).has("trainer") and WorldSave.rematch_ready(_world, slot, str(n["trainer"])):
+				ready += 1
+		_send(peer, "_c_notice", ["%d quieren la revancha aquí. Háblales." % ready if ready > 0 else "Nadie quiere revancha aquí ahora."])
+		return true
+	if id in ["old_rod", "good_rod", "super_rod"] and (data.get("keys", []) as Array).has(id):
+		_fish(peer, id)
 		return true
 	return false
 
@@ -1996,7 +2499,7 @@ func _doors_into(map_id: String) -> Array:
 	return out
 
 
-func _fish(peer: int) -> void:
+func _fish(peer: int, rod: String = "old_rod") -> void:
 	var p: Dictionary = _players[peer]
 	var m := MapData.get_map(str(p["map"]))
 	if p["moving"] or m.tile_at((p["tile"] as Vector2i) + (p["facing"] as Vector2i)) != "~":
@@ -2007,14 +2510,20 @@ func _fish(peer: int) -> void:
 	if _players.size() < 2 or peers.is_empty():
 		_send(peer, "_c_notice", ["Ahora no puedes pescar."])
 		return
-	if _encounter_rng.randf() < 0.25:
+	var leads := _leads(peers.keys())
+	if _encounter_rng.randf() < FieldAbilities.fish_fail(leads):
 		_send(peer, "_c_notice", ["No picó nada..."])
 		return
 	var enemies: Array = []
 	for n in peers.size():
-		enemies.append(_with_item({"species": "magikarp", "level": _encounter_rng.randi_range(3, 10)}))
+		var e := MapDef.pick_from(m.encounters_fish.get(rod, []), _encounter_rng.randf(), _encounter_rng.randf())
+		if e.is_empty():
+			e = {"species": "magikarp", "level": _encounter_rng.randi_range(3, 10)}
+		e = FieldAbilities.shape(e, m.encounters_fish.get(rod, []), leads, _encounter_rng)
+		e["fished"] = true
+		enemies.append(_with_item(e, leads))
 	_send(peer, "_c_notice", ["¡Picó!"])
-	_begin_battle(peers, enemies, true, false)
+	_announce_wild(peers, enemies)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2023,13 +2532,13 @@ func _s_item(action: String, id: String, index: int) -> void:
 		_server_item(multiplayer.get_remote_sender_id(), action.left(10), id.left(30), index)
 
 
-func request_buy(item: String) -> void:
+func request_buy(item: String, qty: int = 1) -> void:
 	if not Net.active:
 		return
 	if multiplayer.is_server():
-		_server_buy(1, item)
+		_server_buy(1, item, qty)
 	else:
-		_s_buy.rpc_id(1, item)
+		_s_buy.rpc_id(1, item, qty)
 
 
 func request_use_item(item: String, index: int) -> void:
@@ -2041,10 +2550,10 @@ func request_use_item(item: String, index: int) -> void:
 		_s_use_item.rpc_id(1, item, index)
 
 
-func _server_buy(peer: int, item: String) -> void:
+func _server_buy(peer: int, item: String, qty: int = 1) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null:
+	if _world.is_empty() or not _players.has(peer) or _busy(peer):
 		return
 	var map_id := str((_players[peer] as Dictionary)["map"])
 	if not map_id.begins_with("tienda"):
@@ -2056,20 +2565,23 @@ func _server_buy(peer: int, item: String) -> void:
 		_send(peer, "_c_notice", ["Aún no puedes comprar Poké Balls."])
 		return
 	var price := int(ItemData.ITEMS[item]["price"])
-	if WorldSave.money(_world, slot) < price or WorldSave.item_count(_world, slot, item) >= 99:
+	qty = mini(clampi(qty, 1, 99), 99 - WorldSave.item_count(_world, slot, item))
+	if price > 0:
+		qty = mini(qty, WorldSave.money(_world, slot) / price)
+	if qty < 1:
 		_send(peer, "_c_notice", ["No te alcanza."])
 		return
-	WorldSave.add_money(_world, slot, -price)
-	WorldSave.add_item(_world, slot, item, 1)
+	WorldSave.add_money(_world, slot, -price * qty)
+	WorldSave.add_item(_world, slot, item, qty)
 	_dirty = true
 	_server_broadcast_roster()
-	_send(peer, "_c_notice", ["Compraste %s." % ItemData.item_name(item)])
+	_send(peer, "_c_notice", ["Compraste %s%s." % [ItemData.item_name(item), " x%d" % qty if qty > 1 else ""]])
 
 
 func _server_use_item(peer: int, item: String, index: int) -> void:
 	if not _trade.is_empty():
 		return
-	if _world.is_empty() or not _players.has(peer) or _session_of_peer(peer) != null:
+	if _world.is_empty() or not _players.has(peer) or _busy(peer):
 		return
 	var text := WorldSave.use_item(_world, int(_slot_of_peer[peer]), item, index)
 	if text != "":
@@ -2079,9 +2591,9 @@ func _server_use_item(peer: int, item: String, index: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _s_buy(item: String) -> void:
+func _s_buy(item: String, qty: int = 1) -> void:
 	if multiplayer.is_server():
-		_server_buy(multiplayer.get_remote_sender_id(), item.left(20))
+		_server_buy(multiplayer.get_remote_sender_id(), item.left(20), qty)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2100,6 +2612,11 @@ func _send_dialog(peer: int, speaker: String, text: String, face: Vector2i, npc_
 		dialog_received.emit(speaker, text, face, npc_index)
 	else:
 		_send(peer, "_c_dialog", [speaker, text, face, npc_index])
+	if _shared != 0 and _shared != peer:
+		var other := _shared
+		_shared = 0
+		_send_dialog(other, speaker, text, face, npc_index)
+		_shared = other
 
 
 # ---------------------------------------------------------------- historia (servidor)
@@ -2155,8 +2672,20 @@ func _story_tick(delta: float) -> void:
 		if _director.step == StoryData.GYM and WorldSave.has_beaten(_world, 0, "gym_roco") and WorldSave.has_beaten(_world, 1, "gym_roco"):
 			_director.step = StoryData.BADGE
 			WorldSave.set_story_step(_world, StoryData.BADGE)
+		_advance_by_wins()
 		_story_try_start()
 	_gate_update()
+
+
+## Pasos que se cumplen al vencer a un entrenador (tambien vale si ya estaba vencido).
+func _advance_by_wins() -> void:
+	for rule in [[StoryData.CENTRAL, "central_marte", StoryData.CENTRAL_FREE], [StoryData.GYM2, "gym_gardenia", StoryData.GALAXY2],
+			[StoryData.GALAXY2, "gal_jupiter", StoryData.END2]]:
+		if _director.step == rule[0] and WorldSave.has_beaten(_world, 0, rule[1]) and WorldSave.has_beaten(_world, 1, rule[1]):
+			_director.step = rule[2]
+			WorldSave.set_story_step(_world, rule[2])
+			_dirty = true
+			_story_broadcast()
 
 
 func _story_try_start() -> void:
@@ -2205,6 +2734,9 @@ func _gate_update() -> void:
 		if bool(_gate_sent.get(id, false)) != waiting:
 			_gate_sent[id] = waiting
 			_send(int(id), "_c_gate_wait", [waiting])
+			var other := _partner_of(int(id))
+			if other != 0:
+				_send(other, "_c_partner_waits", [str(p["map"]) if waiting else ""])
 
 
 ## Ejecuta las ordenes que devolvio el director.
@@ -2346,6 +2878,11 @@ func _story_battle_start(kind: String) -> void:
 		var grunts: Array = [{"species": "stunky", "level": 11}, {"species": "glameow", "level": 11}]
 		_begin_battle(peers, grunts, false, true, _twin_losses > 0)
 		return
+	if kind == "prado":
+		var grunts4: Array = [{"species": "wurmple", "level": 13, "owner": 0}, {"species": "zubat", "level": 14, "owner": 0},
+			{"species": "silcoon", "level": 14, "owner": 1}, {"species": "stunky", "level": 14, "owner": 1}]
+		_begin_battle(peers, grunts4, false, true, _twin_losses > 0)
+		return
 	if kind == "rivales":
 		var four: Array = []
 		var seconds := ["starly", "budew"]
@@ -2472,6 +3009,17 @@ func _s_battle_choice(slot: int, target: int) -> void:
 	if not multiplayer.is_server():
 		return
 	_server_receive_choice(multiplayer.get_remote_sender_id(), slot, target)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _s_battle_cancel() -> void:
+	if multiplayer.is_server():
+		_server_cancel_choice(multiplayer.get_remote_sender_id())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _c_battle_unlocked(idx: int) -> void:
+	battle_unlocked.emit(idx)
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -24,6 +24,19 @@ const NW := 128
 
 const HOUSE_STYLES := {"H": "red", "I": "blue", "L": "ochre", "O": "cave"}
 
+const BIG_BUILDINGS := {"A": ["poke_center", 4, 3], "N": ["poke_mart", 4, 3], "V": ["grass_gym", 6, 4], "R": ["power_plant", 6, 4],
+	"U": ["galaxy_building", 6, 5], "J": ["windmill", 3, 4], "p": ["flower_shop", 4, 3], "h": ["honey_tree", 2, 2], "s": ["statue", 2, 2]}
+
+## Casas y edificios con diseno propio segun el lugar al que lleva su puerta.
+const SPECIAL := {"escuela": "school", "gimnasio_pirita": "rock_gym", "poketch": "poketch_building", "tv_jubileo": "tv_station"}
+const HOUSE_DESIGNS := ["gable", "cottage", "modern", "tall", "porch", "cabin", ""]
+const TOWN_OFFSET := {"jubileo": 1, "pirita": 3, "vetusta": 5, "aromaflor": 2, "arena": 4}
+const INTERIOR_THEMES := {"gimnasio_pirita": "gymrock", "gimnasio_vetusta": "gymgrass", "escuela": "school", "tv_jubileo": "tv",
+	"poketch": "watch", "centro_": "center", "tienda_": "mart", "floristeria_": "flower", "edificio_galaxia": "galaxy",
+	"central_eolica": "power"}
+const THEME_PROPS := {"school": {"Q": "school_desk"}, "tv": {"M": "tv_camera"}, "watch": {"M": "watch_stand"},
+	"gymrock": {"P": "gym_boulder", "M": "gym_boulder"}, "gymgrass": {"P": "gym_flowerbed"}}
+
 const KIND_WATER := 0
 const KIND_PATH := 1
 const KIND_FOREST := 2
@@ -31,6 +44,8 @@ const KIND_TGRASS := 3
 
 ## Capa con las copas de los arboles. Va por encima de los jugadores (z_index 2).
 var over_layer: MapLayer = null
+## Partes altas de los edificios (torres y antenas), tambien por encima de los jugadores.
+var roof_layer: MapLayer = null
 ## Nombres de regiones que faltaban en el atlas (la prueba automatica exige que este vacia).
 var missing: Array = []
 
@@ -69,6 +84,10 @@ func _build(tex: Texture2D) -> void:
 	var tall := _new_layer(tex, GRASS_MS, "HierbaAlta")
 	over_layer = _new_layer(tex, 0, "Copas")
 	over_layer.z_index = 2
+	roof_layer = MapLayer.new()
+	roof_layer.name = "Techos"
+	roof_layer.texture = tex
+	over_layer.add_child(roof_layer)
 	if map.kind == "interior":
 		_build_interior(ground, deco)
 		return
@@ -87,6 +106,8 @@ func _build(tex: Texture2D) -> void:
 			elif c == "#" and _touches_path(x, y):
 				ground_name = "path_255"
 			_put(ground, dst, [ground_name])
+			if c == "." and _hash(x, y, 21) % 100 < 11:
+				_put(ground, dst, ["decor_%d" % (_hash(x / 6, y / 6, 22) % 4 + _hash(x, y, 23) % 3)])
 
 			# 2) segun el tipo de casilla
 			if c == "~":
@@ -127,22 +148,75 @@ func _build(tex: Texture2D) -> void:
 			elif c == "Z":
 				if not consumed.has(here):
 					_claim(consumed, x, y, 6, 4)
-					_put(deco, _sized_dst("lab_building", x, y), ["lab_building"])
+					var door_to := str(map.door_at(Vector2i(x + 2, y + 3)).get("map", ""))
+					_put_building(deco, str(SPECIAL.get(door_to, "lab_building")), x, y, 4)
+			elif BIG_BUILDINGS.has(c):
+				if not consumed.has(here):
+					var big: Array = BIG_BUILDINGS[c]
+					_claim(consumed, x, y, int(big[1]), int(big[2]))
+					_put(deco, _sized_dst(str(big[0]), x, y), [str(big[0])])
 			elif HOUSE_STYLES.has(c):
 				if not consumed.has(here):
 					_claim(consumed, x, y, 4, 3)
 					var hname: String = "house_" + str(HOUSE_STYLES[c])
-					_put(deco, _sized_dst(hname, x, y), [hname])
+					var dest := str(map.door_at(Vector2i(x + 1, y + 2)).get("map", ""))
+					if dest.begins_with("centro_"):
+						hname = "poke_center"
+					elif dest.begins_with("tienda_"):
+						hname = "poke_mart"
+					elif SPECIAL.has(dest):
+						hname = str(SPECIAL[dest])
+					elif c != "O":
+						hname = house_name(dest, str(HOUSE_STYLES[c]), x, y)
+					_put_building(deco, hname, x, y, 3)
 			elif c == "T":
 				if not consumed.has(here):
 					_claim(consumed, x, y, 2, 2)
 					var tv := 1 if _hash(x, y, 9) % 10 < 4 else 0
+					var grove := _hash(x / 8, y / 8, 24) % 5      # arboledas de pinos o en flor
+					if grove == 0:
+						tv = 2
+					elif grove == 1 and _hash(x, y, 25) % 3 == 0:
+						tv = 3
 					var base := "tree_base_%d" % tv
 					var top := "tree_top_%d" % tv
 					_put(deco, _sized_dst(base, x, y), [base])
 					var top_r := TileArt.region(top)
 					var top_dst := Rect2(x * TS, y * TS - top_r.size.y * SCALE, top_r.size.x * SCALE, top_r.size.y * SCALE)
 					_put(over_layer, top_dst, [top])
+
+
+## Diseno de una casa: fijo para cada direccion y distinto entre vecinas; el color sigue siendo el del mapa.
+static func house_name(dest: String, color: String, x: int, y: int) -> String:
+	var n := 0
+	var town := 0
+	for key in TOWN_OFFSET:
+		if dest.contains(str(key)):
+			town = int(TOWN_OFFSET[key])
+	if dest.begins_with("casa_") and dest.get_slice("_", dest.count("_")).is_valid_int():
+		n = int(dest.get_slice("_", dest.count("_"))) + town
+	elif dest != "":
+		n = {"casa_roja": 6, "casa_azul": 0, "casa_vecina": 1, "floristeria_aromaflor": 4}.get(dest, _hash(x, y, 31))
+	else:
+		n = _hash(x, y, 31)
+	var design := str(HOUSE_DESIGNS[n % HOUSE_DESIGNS.size()])
+	return "house_%s" % color if design == "" else "house_%s_%s" % [design, color]
+
+
+## Dibuja un edificio; si es mas alto que su hueco, lo que sobresale va por encima de los jugadores.
+func _put_building(deco: MapLayer, region_name: String, x: int, y: int, tiles_high: int) -> void:
+	_put(deco, _sized_dst(region_name, x, y), [region_name])
+	var top := region_name + "_top"
+	if TileArt.has_region(top):
+		var r := TileArt.region(top)
+		_put(roof_layer, Rect2(x * TS, y * TS - r.size.y * SCALE, r.size.x * SCALE, r.size.y * SCALE), [top])
+
+
+func _theme() -> String:
+	for key in INTERIOR_THEMES:
+		if map.id == key or (str(key).ends_with("_") and map.id.begins_with(str(key))):
+			return str(INTERIOR_THEMES[key])
+	return ""
 
 
 # ----------------------------------------------------------------- ayudas
@@ -198,7 +272,7 @@ func _member(kind: int, x: int, y: int) -> bool:
 	if kind == KIND_WATER:
 		return c == "~" or c == "B" or c == "#"     # el rio se mete bajo el bosque y el puente
 	if kind == KIND_PATH:
-		return c == "=" or c == "B" or c == "#" or c == "D" or c == "Z" or HOUSE_STYLES.has(c)
+		return c == "=" or c == "B" or c == "#" or c == "D" or c == "Z" or HOUSE_STYLES.has(c) or BIG_BUILDINGS.has(c)
 	if kind == KIND_FOREST:
 		return c == "#"
 	if kind == KIND_TGRASS:
@@ -269,6 +343,12 @@ func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
 		return
 	var lab := map.theme == "laboratorio"
 	var pre := "lab_" if lab else ""
+	var style := _theme()
+	var floor_name := "lab_floor_%d" if lab else "floor_wood_%d"
+	if style != "":
+		pre = style + "_"
+		floor_name = style + "_floor_%d"
+	var props: Dictionary = THEME_PROPS.get(style, {})
 	var consumed := {}
 	for y in map.height():
 		for x in map.width():
@@ -284,7 +364,10 @@ func _build_interior(ground: MapLayer, deco: MapLayer) -> void:
 				else:
 					_put(deco, dst, [pre + ("wall_face" if face else "wall_top")])
 				continue
-			_put(ground, dst, [("lab_floor_%d" if lab else "floor_wood_%d") % (_hash(x, y, 11) % 2)])
+			_put(ground, dst, [floor_name % (_hash(x, y, 11) % 2)])
+			if props.has(c):
+				_put(deco, dst, [props[c]])
+				continue
 			match c:
 				"X":
 					_put(deco, dst, ["exit_mat"])
